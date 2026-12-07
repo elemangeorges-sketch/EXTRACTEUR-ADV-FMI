@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solution extracteur ADV FMI</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF7900'/%3E%3Ctext x='32' y='45' font-family='Arial' font-size='24' font-weight='900' fill='%23000' text-anchor='middle'%3EAF%3C/text%3E%3C/svg%3E">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/build/pdf.min.js"></script>
+<style>
+:root{--bg-body:#09090b;--bg-surface:#18181b;--bg-hover:#27272a;--primary:#FF7900;--primary-hover:#EA580C;--text-main:#F8FAFC;--text-muted:#A1A1AA;--border:#27272A;--border-light:#3F3F46;--error:#EF4444;--success:#22C55E;--radius-lg:20px;--radius-md:12px;--radius-sm:8px;--transition:all 0.25s cubic-bezier(0.4,0,0.2,1);--font-mono:'JetBrains Mono',monospace}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Inter',sans-serif;background-color:var(--bg-body);color:var(--text-main);min-height:100vh;display:flex;flex-direction:column;align-items:center;background-image:radial-gradient(circle at 50% -20%,rgba(255,121,0,.15),transparent 50%);background-attachment:fixed;-webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);z-index:100;display:flex;justify-content:center}
+.header-content{width:100%;max-width:1000px;padding:1rem 1.5rem;display:flex;align-items:center;justify-content:space-between}
+.brand{display:flex;align-items:center;gap:1rem}
+.logo{background:linear-gradient(135deg,var(--primary),#CD3C14);padding:.6rem 1.2rem;border-radius:var(--radius-sm);font-weight:900;font-size:1.4rem;color:#fff;cursor:pointer;transition:var(--transition);box-shadow:0 4px 15px rgba(255,121,0,.3)}
+.logo:hover{transform:translateY(-2px) scale(1.02);box-shadow:0 6px 20px rgba(255,121,0,.5)}
+.h-title h1{font-size:1.3rem;font-weight:800;letter-spacing:-.5px}
+.h-title p{color:var(--text-muted);font-size:.85rem;margin-top:.2rem}
+.app{width:100%;max-width:1000px;padding:2rem 1.5rem;display:flex;flex-direction:column;gap:1.5rem}
+.pdf-options{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.8rem;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-md);padding:.9rem 1.2rem}
+.pdf-options label{font-size:.85rem;font-weight:600;color:var(--text-muted);display:flex;align-items:center;gap:.5rem}
+.pdf-options input{background:var(--bg-body);border:1px solid var(--border-light);color:#fff;padding:.5rem .8rem;border-radius:var(--radius-sm);font-family:var(--font-mono);font-size:.85rem;width:180px}
+.pdf-options input:focus{outline:none;border-color:var(--primary)}
+.pdf-hint{font-size:.8rem;color:var(--text-muted)}
+.upload{background:var(--bg-surface);border:2px dashed var(--border-light);border-radius:var(--radius-lg);padding:3.5rem 2rem;text-align:center;cursor:pointer;transition:var(--transition);position:relative;overflow:hidden}
+.upload::before{content:'';position:absolute;top:0;left:0;width:100%;height:100%;background:radial-gradient(circle at center,rgba(255,121,0,.05),transparent 70%);opacity:0;transition:var(--transition);pointer-events:none}
+.upload:hover,.upload.drag{border-color:var(--primary);background:#1c1917}
+.upload:hover::before{opacity:1}
+.upload-icon{font-size:3.5rem;margin-bottom:1.2rem;display:inline-block;transition:var(--transition);filter:drop-shadow(0 4px 10px rgba(0,0,0,.5))}
+.upload:hover .upload-icon{transform:translateY(-8px) scale(1.1)}
+.upload-text{font-weight:700;font-size:1.2rem;margin-bottom:.5rem;color:#fff}
+.upload-sub{color:var(--text-muted);font-size:.9rem}
+.upload.has-image{padding:1rem;border-style:solid}
+.upload.has-image .upload-icon,.upload.has-image .upload-text,.upload.has-image .upload-sub{display:none}
+#preview{display:none;max-width:100%;max-height:280px;border-radius:var(--radius-md);margin:0 auto;box-shadow:0 10px 30px rgba(0,0,0,.5);border:1px solid var(--border)}
+.status{display:none;padding:1rem;border-radius:var(--radius-md);font-weight:600;text-align:center;align-items:center;justify-content:center;gap:.8rem;font-size:.95rem}
+.status.load{background:rgba(255,121,0,.1);color:var(--primary);border:1px solid rgba(255,121,0,.2);display:flex}
+.status.err{background:rgba(239,68,68,.1);color:#fca5a5;border:1px solid rgba(239,68,68,.2)}
+.spinner{width:20px;height:20px;border:3px solid rgba(255,121,0,.3);border-top-color:var(--primary);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.workspace{display:none;background:var(--bg-surface);border:1px solid var(--border);border-radius:var(--radius-lg);box-shadow:0 20px 40px -10px rgba(0,0,0,.5);overflow:hidden}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:1.2rem 1.5rem;background:rgba(0,0,0,.2);border-bottom:1px solid var(--border);gap:1rem}
+.comp{display:flex;align-items:center;gap:1rem}
+.comp-t{font-size:.85rem;font-weight:600;color:var(--text-muted);text-transform:uppercase;letter-spacing:.5px}
+.comp-s{font-weight:800;font-size:1.1rem;color:var(--primary);font-family:var(--font-mono)}
+.comp-bg{width:100px;height:8px;background:var(--border);border-radius:4px;overflow:hidden}
+.comp-f{height:100%;background:var(--primary);width:0%;transition:width 1s cubic-bezier(0.4,0,0.2,1)}
+.search{flex:1;min-width:250px;position:relative}
+.search input{width:100%;padding:.7rem 1rem .7rem 2.8rem;border-radius:30px;border:1px solid var(--border);background:var(--bg-body);color:#fff;font-family:inherit;font-size:.95rem;transition:var(--transition)}
+.search input:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px rgba(255,121,0,.2)}
+.search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;fill:var(--text-muted)}
+.tabs{display:flex;padding:.5rem 1.5rem 0;gap:1rem;border-bottom:1px solid var(--border);background:rgba(0,0,0,.1)}
+.tab{background:none;border:none;padding:1rem .5rem;color:var(--text-muted);font-weight:600;font-size:.95rem;cursor:pointer;border-bottom:3px solid transparent;transition:var(--transition);display:flex;align-items:center;gap:.6rem}
+.tab:hover{color:#fff}
+.tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+.badge{background:var(--bg-hover);color:var(--text-muted);padding:.15rem .6rem;border-radius:20px;font-size:.75rem;font-weight:800;font-family:var(--font-mono);transition:var(--transition)}
+.tab.active .badge{background:var(--primary);color:#000}
+.manual-bar{display:flex;gap:.6rem;padding:1rem 1.5rem 0}
+.manual-bar input{flex:1;background:var(--bg-body);border:1px solid var(--border);color:#fff;padding:.65rem 1rem;border-radius:var(--radius-sm);font-family:var(--font-mono);font-size:.9rem}
+.manual-bar input:focus{outline:none;border-color:var(--primary)}
+.manual-bar button{background:var(--bg-hover);color:#fff;border:1px solid var(--border-light);padding:.65rem 1.1rem;border-radius:var(--radius-sm);font-weight:700;cursor:pointer;transition:var(--transition);white-space:nowrap}
+.manual-bar button:hover{background:var(--primary);color:#000;border-color:var(--primary)}
+.panel{display:none;padding:1.2rem 1.5rem 1.5rem}
+.panel.active{display:block}
+.list{display:flex;flex-direction:column;gap:.5rem;max-height:400px;overflow-y:auto;padding-right:.5rem}
+.list::-webkit-scrollbar{width:8px}
+.list::-webkit-scrollbar-track{background:var(--bg-body);border-radius:4px}
+.list::-webkit-scrollbar-thumb{background:var(--border-light);border-radius:4px}
+.list::-webkit-scrollbar-thumb:hover{background:var(--primary)}
+.item{display:flex;align-items:center;gap:.8rem;padding:.9rem 1.1rem;background:var(--bg-body);border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:var(--radius-md);transition:var(--transition)}
+.item:hover{background:#1c1c1f;border-color:var(--border-light);border-left-color:var(--primary)}
+.val{color:#fff;font-weight:600;font-family:var(--font-mono);font-size:1.05rem;flex:1;word-break:break-all;letter-spacing:.5px;cursor:pointer;padding:.2rem .4rem;border-radius:6px;transition:var(--transition)}
+.val:hover{background:rgba(255,255,255,.06)}
+.val-edit{flex:1;background:var(--bg-surface);border:1px solid var(--primary);color:#fff;font-family:var(--font-mono);font-size:1rem;padding:.35rem .6rem;border-radius:6px;outline:none}
+.conf{font-size:.75rem;font-weight:700;padding:.25rem .7rem;border-radius:20px;white-space:nowrap}
+.c-h{background:rgba(34,197,94,.15);color:#86EFAC;border:1px solid rgba(34,197,94,.3)}
+.c-m{background:rgba(234,179,8,.15);color:#FDE047;border:1px solid rgba(234,179,8,.3)}
+.c-man{background:rgba(59,130,246,.15);color:#93C5FD;border:1px solid rgba(59,130,246,.3)}
+.icon-btn{background:none;border:none;color:var(--text-muted);cursor:pointer;font-size:1rem;transition:var(--transition);padding:.45rem;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.icon-btn:hover{color:#fff;background:var(--bg-hover)}
+.icon-btn.del:hover{color:var(--error);background:rgba(239,68,68,.1)}
+.empty{text-align:center;color:var(--text-muted);padding:3rem 1rem;font-size:.95rem;background:var(--bg-body);border-radius:var(--radius-md);border:1px dashed var(--border)}
+.actions-wrapper{padding:0 1.5rem 1.5rem;border-top:1px solid var(--border);background:rgba(0,0,0,.1)}
+.btn-add{width:100%;padding:.95rem;margin:1.2rem 0;background:transparent;color:var(--primary);border:2px dashed rgba(255,121,0,.4);border-radius:var(--radius-md);font-weight:700;font-size:.95rem;cursor:pointer;transition:var(--transition);display:flex;align-items:center;justify-content:center;gap:.5rem}
+.btn-add:hover{background:rgba(255,121,0,.1);border-style:solid;border-color:var(--primary)}
+.actions{display:flex;gap:.7rem;flex-wrap:wrap}
+.btn{padding:.85rem 1.2rem;border:none;border-radius:var(--radius-md);font-family:inherit;font-weight:700;font-size:.9rem;cursor:pointer;transition:var(--transition);display:flex;align-items:center;justify-content:center;gap:.45rem}
+.btn-pri{background:var(--primary);color:#000;flex:2;box-shadow:0 4px 15px rgba(255,121,0,.2)}
+.btn-pri:hover{background:#FFA94D;transform:translateY(-2px);box-shadow:0 6px 20px rgba(255,121,0,.4)}
+.btn-sec{background:var(--bg-hover);color:var(--text-main);border:1px solid var(--border);flex:1}
+.btn-sec:hover{background:var(--border-light);color:#fff}
+.btn-tog{background:transparent;color:var(--text-muted);border:1px solid var(--border);flex:1}
+.btn-tog:hover{border-color:var(--primary);color:var(--primary)}
+.btn-hist{background:transparent;color:var(--text-main);border:1px solid var(--border-light);padding:.6rem 1.2rem;font-size:.85rem}
+.btn-hist:hover{background:var(--bg-hover);border-color:var(--text-muted)}
+.footer{width:100%;max-width:1000px;text-align:center;padding:2rem 1.5rem;color:var(--text-muted);font-size:.85rem;border-top:1px solid var(--border);margin-top:auto}
+.footer a{color:var(--primary);font-weight:700;text-decoration:none;transition:var(--transition)}
+.footer a:hover{text-decoration:underline}
+.footer .author{color:#fff;font-weight:600;transition:var(--transition)}
+.footer .author:hover{color:var(--primary)}
+#toast{position:fixed;bottom:30px;right:30px;background:var(--bg-surface);border:1px solid var(--border-light);color:#fff;padding:1rem 1.5rem;border-radius:var(--radius-md);font-weight:600;font-size:.95rem;box-shadow:0 10px 40px rgba(0,0,0,.6);display:none;z-index:2000;animation:in .3s cubic-bezier(0.16,1,0.3,1);align-items:center;gap:.8rem}
+#toast::before{content:'✅';font-size:1.2rem}
+#toast.error{border-color:rgba(239,68,68,.5)}
+#toast.error::before{content:'❌'}
+@keyframes in{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
+.modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.8);backdrop-filter:blur(5px);z-index:3000;align-items:center;justify-content:center;padding:1rem}
+.modal-content{background:var(--bg-surface);border:1px solid var(--border-light);border-radius:var(--radius-lg);width:100%;max-width:620px;max-height:80vh;overflow-y:auto;padding:2rem;position:relative;box-shadow:0 25px 50px -12px rgba(0,0,0,.7);animation:in .3s ease-out}
+.modal-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;padding-right:2rem}
+.modal-close{position:absolute;top:15px;right:20px;font-size:1.8rem;cursor:pointer;color:var(--text-muted);transition:var(--transition);line-height:1}
+.modal-close:hover{color:#fff;transform:scale(1.1)}
+.hist-item{background:var(--bg-body);padding:1.1rem;border-radius:var(--radius-md);margin-bottom:.8rem;border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:1rem;transition:var(--transition)}
+.hist-item:hover{border-color:var(--border-light)}
+.hist-title{font-weight:700;color:#fff;margin-bottom:.25rem;font-size:.98rem}
+.hist-sub{font-size:.8rem;color:var(--text-muted);margin-bottom:.2rem}
+.hist-date{font-size:.78rem;color:var(--text-muted);font-family:var(--font-mono)}
+.hist-actions{display:flex;gap:.5rem;align-items:center}
+.hist-btn{background:rgba(255,121,0,.1);color:var(--primary);border:1px solid rgba(255,121,0,.3);padding:.55rem 1rem;border-radius:var(--radius-sm);font-weight:700;cursor:pointer;transition:var(--transition);font-size:.82rem}
+.hist-btn:hover{background:var(--primary);color:#000}
+.hist-del{background:rgba(239,68,68,.1);color:#fca5a5;border:1px solid rgba(239,68,68,.3);padding:.55rem .8rem;border-radius:var(--radius-sm);font-weight:700;cursor:pointer;transition:var(--transition);font-size:.82rem}
+.hist-del:hover{background:var(--error);color:#fff}
+@media(max-width:768px){.header-content{flex-direction:column;gap:1rem;text-align:center}.h-title h1{font-size:1.2rem}.toolbar{flex-direction:column;align-items:stretch}.search{width:100%}.actions{flex-direction:column}.btn{width:100%}.tabs{flex-direction:column;padding:1rem;gap:.5rem;border-bottom:none}.tab{width:100%;justify-content:space-between;padding:1rem;background:var(--bg-body);border-radius:var(--radius-md);border-bottom:none}.tab.active{background:var(--bg-hover);border-bottom:none;border-left:4px solid var(--primary)}.item{flex-wrap:wrap}.manual-bar{flex-direction:column}}
+</style>
+</head>
+<body>
+<div id="toast">Action réussie</div>
+
+<div class="modal" id="histModal">
+  <div class="modal-content">
+    <span class="modal-close" onclick="closeHist()">×</span>
+    <div class="modal-header">
+      <h2 style="font-weight:800;font-size:1.4rem;">🕒 Historique des lots</h2>
+      <button class="hist-del" id="btn-clear-hist" onclick="clearHist()">Vider tout</button>
+    </div>
+    <div id="histList"></div>
+  </div>
+</div>
+
+<header>
+  <div class="header-content">
+    <div class="brand">
+      <div class="logo" onclick="resetApp()" title="Retour à l'accueil">ADV FMI</div>
+      <div class="h-title">
+        <h1>Solution extracteur</h1>
+        <p>Images & PDF intelligents</p>
+      </div>
+    </div>
+    <button class="btn btn-hist" onclick="openHist()">🕒 Historique</button>
+  </div>
+</header>
+
+<div class="app">
+  <div class="pdf-options">
+    <label for="pdf-pages">
+      📄 Pages PDF à analyser :
+      <input type="text" id="pdf-pages" placeholder="Toutes (ex: 1-3, 5)">
+    </label>
+    <span class="pdf-hint">Laissez vide pour analyser jusqu'à 10 pages automatiquement.</span>
+  </div>
+
+  <div class="upload" id="drop">
+    <span class="upload-icon">📥</span>
+    <div class="upload-text">Glissez vos fichiers ici</div>
+    <div class="upload-sub">Images (JPG, PNG, WEBP) ou PDF · Traitement multiple autorisé</div>
+    <input type="file" id="file" accept="image/*,application/pdf" multiple hidden>
+    <img id="preview" alt="Aperçu">
+  </div>
+
+  <div class="status" id="status"></div>
+
+  <div class="workspace" id="ws">
+    <div class="toolbar">
+      <div class="comp">
+        <span class="comp-t">Fiabilité</span>
+        <span class="comp-s" id="comp-txt">0%</span>
+        <div class="comp-bg"><div class="comp-f" id="comp-fill"></div></div>
+      </div>
+      <div class="search">
+        <svg viewBox="0 0 24 24"><path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <input type="text" id="search" placeholder="Rechercher un numéro ou une référence...">
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-target="t-sim">📇 Réf. SIM <span class="badge" id="b-sim">0</span></button>
+      <button class="tab" data-target="t-num">📞 Numéros <span class="badge" id="b-num">0</span></button>
+      <button class="tab" data-target="t-lsi">🔖 LSI / LS <span class="badge" id="b-lsi">0</span></button>
+    </div>
+
+    <div class="manual-bar">
+      <input type="text" id="manual-input" placeholder="Ajouter manuellement une référence SIM...">
+      <button type="button" id="btn-manual-add">+ Ajouter</button>
+    </div>
+
+    <div class="panel active" id="t-sim"><div class="list" id="l-sim"></div></div>
+    <div class="panel" id="t-num"><div class="list" id="l-num"></div></div>
+    <div class="panel" id="t-lsi"><div class="list" id="l-lsi"></div></div>
+
+    <div class="actions-wrapper">
+      <button class="btn btn-add" id="btn-add">➕ Ajouter d'autres fichiers à la suite</button>
+      <div class="actions">
+        <button class="btn btn-pri" id="btn-copy">📋 Copier l'onglet</button>
+        <button class="btn btn-sec" id="btn-dl">💾 .txt</button>
+        <button class="btn btn-sec" id="btn-csv">📊 .csv (Onglet)</button>
+        <button class="btn btn-sec" id="btn-csv-all">📦 .csv (Tout)</button>
+        <button class="btn btn-tog" id="btn-format">⚙️ Formater (Espaces)</button>
+        <button class="btn btn-sec" id="btn-clr" style="flex:0;padding:0.85rem;" title="Tout effacer">🗑️</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="footer">
+  <p>Propulsé par <a href="https://ocr.space" target="_blank" rel="noopener noreferrer">OCR.space</a> · Développé par <span class="author">Georges Eleman</span></p>
+</footer>
+
+<script>
+const pdfjsLib = window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/build/pdf.worker.min.js';
+
+const K = 'K8129081870315288957';
+const $ = id => document.getElementById(id);
+const dr = $('drop'), fi = $('file'), pr = $('preview'), st = $('status'), ws = $('ws');
+
+let fmt = false;
+let data = { sim: [], num: [], lsi: [] };
+let isProcessing = false;
+let toastTimer = null;
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, m => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[m]));
+}
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function getActiveCategory() {
+  const act = document.querySelector('.tab.active').dataset.target;
+  return act === 't-num' ? 'num' : act === 't-lsi' ? 'lsi' : 'sim';
+}
+
+function updateManualPlaceholder() {
+  const cat = getActiveCategory();
+  const placeholders = {
+    sim: 'Ajouter manuellement une référence SIM (ex: 89225...F)...',
+    num: 'Ajouter manuellement un numéro (ex: 0708091011)...',
+    lsi: 'Ajouter manuellement un code LSI / LS (ex: SYTHD123456)...'
+  };
+  $('manual-input').placeholder = placeholders[cat];
+}
+
+document.querySelectorAll('.tab').forEach(t => {
+  t.onclick = () => {
+    document.querySelectorAll('.tab,.panel').forEach(e => e.classList.remove('active'));
+    t.classList.add('active');
+    $(t.dataset.target).classList.add('active');
+    updateManualPlaceholder();
+    render();
+  };
+});
+
+function addManualItem() {
+  const raw = $('manual-input').value.trim().toUpperCase();
+  if (!raw) return;
+  const cat = getActiveCategory();
+  const cleaned = cat === 'num' ? raw.replace(/[^\d]/g, '') : raw.replace(/\s+/g, '');
+  if (!cleaned) return msg('Valeur invalide.', 'err');
+
+  if (data[cat].some(i => i.v === cleaned)) {
+    return msg('Cet élément existe déjà dans la liste.', 'err');
+  }
+
+  data[cat].unshift({ v: cleaned, c: 100, manual: true });
+  $('manual-input').value = '';
+  badges();
+  updateScore();
+  render();
+  saveToHistory();
+  msg('Élément ajouté manuellement !', 'ok');
+}
+
+$('btn-manual-add').onclick = addManualItem;
+$('manual-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') addManualItem();
+});
+
+['dragover', 'dragleave', 'drop'].forEach(e => {
+  dr.addEventListener(e, ev => {
+    ev.preventDefault();
+    ev.stopPropagation();
+  });
+});
+dr.addEventListener('dragover', () => dr.classList.add('drag'));
+dr.addEventListener('dragleave', () => dr.classList.remove('drag'));
+dr.addEventListener('drop', e => {
+  dr.classList.remove('drag');
+  if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+});
+dr.onclick = () => fi.click();
+fi.onchange = () => {
+  if (fi.files.length) handleFiles(fi.files);
+};
+$('search').addEventListener('input', () => render());
+$('btn-add').onclick = () => fi.click();
+
+function parsePageSelection(input, totalPages) {
+  const maxAllowed = Math.min(totalPages, 10);
+  if (!input || !input.trim()) {
+    return Array.from({ length: maxAllowed }, (_, idx) => idx + 1);
+  }
+  const pages = new Set();
+  const parts = input.split(',');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    if (trimmed.includes('-')) {
+      const [startStr, endStr] = trimmed.split('-');
+      const start = parseInt(startStr, 10);
+      const end = parseInt(endStr, 10);
+      if (!isNaN(start) && !isNaN(end)) {
+        const min = Math.max(1, Math.min(start, end));
+        const max = Math.min(totalPages, Math.max(start, end));
+        for (let p = min; p <= max && pages.size < 10; p++) pages.add(p);
+      }
+    } else {
+      const p = parseInt(trimmed, 10);
+      if (!isNaN(p) && p >= 1 && p <= totalPages && pages.size < 10) {
+        pages.add(p);
+      }
+    }
+  }
+  const result = Array.from(pages).sort((a, b) => a - b);
+  return result.length ? result : Array.from({ length: maxAllowed }, (_, idx) => idx + 1);
+}
+
+async function handleFiles(files) {
+  if (isProcessing) return msg('Patientez, analyse en cours...', 'err');
+  isProcessing = true;
+
+  const hadData = data.sim.length > 0 || data.num.length > 0 || data.lsi.length > 0;
+  if (!hadData) {
+    ws.style.display = 'none';
+    $('search').value = '';
+  }
+
+  let extractedAny = false;
+
+  try {
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const isPdf = f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf');
+
+      if (isPdf) {
+        msg(`Conversion du PDF ${i + 1}/${files.length}...`, 'load');
+        try {
+          const images = await pdfToImages(f);
+          for (let j = 0; j < images.length; j++) {
+            if (!hadData && i === 0 && j === 0) showPreview(images[j].file);
+            msg(`Analyse page ${images[j].pageNum} (${j + 1}/${images.length})...`, 'load');
+            const txt = await ocr(images[j].file);
+            if (txt && processText(txt)) extractedAny = true;
+            if (j < images.length - 1) await sleep(800);
+          }
+        } catch (e) {
+          console.error(e);
+          msg(`Erreur lecture PDF (${escapeHtml(f.name)}).`, 'err');
+        }
+      } else if (f.type.startsWith('image/')) {
+        if (f.size > 5 * 1024 * 1024) {
+          msg(`Image ignorée (> 5 Mo) : ${escapeHtml(f.name)}`, 'err');
+          continue;
+        }
+        if (!hadData && i === 0) showPreview(f);
+        msg(`Analyse image ${i + 1}/${files.length}...`, 'load');
+        try {
+          const txt = await ocr(f);
+          if (txt && processText(txt)) extractedAny = true;
+          if (i < files.length - 1) await sleep(800);
+        } catch (e) {
+          console.error(e);
+          msg(e.message || 'Erreur lecture image.', 'err');
+        }
+      }
+    }
+  } finally {
+    isProcessing = false;
+    fi.value = '';
+  }
+
+  badges();
+  updateScore();
+  render();
+
+  const total = data.sim.length + data.num.length + data.lsi.length;
+  if (total > 0) {
+    ws.style.display = 'block';
+    if (!hadData) {
+      if (data.num.length) document.querySelector('[data-target="t-num"]').click();
+      else if (data.lsi.length) document.querySelector('[data-target="t-lsi"]').click();
+      else document.querySelector('[data-target="t-sim"]').click();
+    }
+    msg(extractedAny ? 'Extraction réussie !' : 'Analyse terminée (aucun nouvel élément).', 'ok');
+    saveToHistory();
+  } else {
+    msg('Aucune donnée reconnue.', 'err');
+  }
+}
+
+function showPreview(fileOrBlob) {
+  const r = new FileReader();
+  r.onload = e => {
+    pr.src = e.target.result;
+    pr.style.display = 'block';
+    dr.classList.add('has-image');
+  };
+  r.readAsDataURL(fileOrBlob);
+}
+
+async function pdfToImages(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const images = [];
+  const selectedPages = parsePageSelection($('pdf-pages').value, pdf.numPages);
+
+  for (const pageNum of selectedPages) {
+    const page = await pdf.getPage(pageNum);
+    const viewport = page.getViewport({ scale: 2.2 });
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+
+    await page.render({ canvasContext: context, viewport }).promise;
+
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    if (blob) {
+      images.push({
+        pageNum,
+        file: new File([blob], `page_${pageNum}.jpg`, { type: 'image/jpeg' })
+      });
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+  return images;
+}
+
+async function ocr(f) {
+  const fd = new FormData();
+  fd.append('file', f);
+  fd.append('language', 'fre');
+  fd.append('OCREngine', '2');
+  fd.append('scale', 'true');
+
+  try {
+    const res = await fetch('https://api.ocr.space/parse/image', {
+      method: 'POST',
+      headers: { apikey: K },
+      body: fd
+    });
+    if (!res.ok) throw new Error(`Erreur serveur OCR (${res.status})`);
+    const d = await res.json();
+    if (d.IsErroredOnProcessing) {
+      throw new Error(d.ErrorMessage?.[0] || 'Erreur traitement OCR');
+    }
+    return d.ParsedResults?.map(r => r.ParsedText || '').join('\n') || '';
+  } catch (e) {
+    if (e.name === 'TypeError' || /fetch|network/i.test(e.message)) {
+      throw new Error('Erreur réseau lors de l’appel OCR.');
+    }
+    throw e;
+  }
+}
+
+function mergeUnique(targetArr, incomingArr) {
+  let added = false;
+  for (const item of incomingArr) {
+    const existing = targetArr.find(x => x.v === item.v);
+    if (!existing) {
+      targetArr.push(item);
+      added = true;
+    } else if (item.c > existing.c) {
+      existing.c = item.c;
+    }
+  }
+  return added;
+}
+
+function processText(t) {
+  if (!t || !t.trim()) return false;
+  const s = exSIM(t);
+  const n = exNUM(t);
+  const l = exLSI(t);
+  const a1 = mergeUnique(data.sim, s);
+  const a2 = mergeUnique(data.num, n);
+  const a3 = mergeUnique(data.lsi, l);
+  return a1 || a2 || a3;
+}
+
+function updateScore() {
+  const all = [...data.sim, ...data.num, ...data.lsi];
+  const sc = all.length ? Math.round(all.reduce((acc, cur) => acc + cur.c, 0) / all.length) : 0;
+  $('comp-txt').textContent = sc + '%';
+  $('comp-fill').style.width = sc + '%';
+  const cl = sc < 50 ? 'var(--error)' : sc < 80 ? '#EAB308' : 'var(--primary)';
+  $('comp-fill').style.background = cl;
+  $('comp-txt').style.color = cl;
+}
+
+function badges() {
+  $('b-sim').textContent = data.sim.length;
+  $('b-num').textContent = data.num.length;
+  $('b-lsi').textContent = data.lsi.length;
+}
+
+function formatNumDisplay(v) {
+  return fmt ? v.replace(/(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})/, '$1 $2 $3 $4 $5') : v;
+}
+
+function render() {
+  const dk = getActiveCategory();
+  const lid = `l-${dk}`;
+  const q = $('search').value.trim().toLowerCase();
+
+  const el = $(lid);
+  const items = data[dk].filter(i => i.v.toLowerCase().includes(q));
+  if (!items.length) {
+    el.innerHTML = '<div class="empty">Aucune donnée extraite pour le moment.</div>';
+    return;
+  }
+
+  el.innerHTML = items.map(i => {
+    const displayVal = dk === 'num' ? formatNumDisplay(i.v) : i.v;
+    const confClass = i.manual ? 'c-man' : (i.c >= 90 ? 'c-h' : 'c-m');
+    const confLabel = i.manual ? 'Manuel' : `${i.c}% fiable`;
+    return `<div class="item" data-val="${escapeHtml(i.v)}">
+      <span class="val" title="Cliquer pour modifier" onclick="startEdit(this, '${dk}', '${escapeHtml(i.v)}')">${escapeHtml(displayVal)}</span>
+      <span class="conf ${confClass}">${escapeHtml(confLabel)}</span>
+      <button class="icon-btn" onclick="copyOne('${escapeHtml(displayVal)}')" title="Copier cette ligne">📋</button>
+      <button class="icon-btn del" onclick="rm('${dk}', '${escapeHtml(i.v)}')" title="Supprimer">✕</button>
+    </div>`;
+  }).join('');
+}
+
+window.startEdit = (spanEl, dk, oldVal) => {
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'val-edit';
+  input.value = oldVal;
+  spanEl.replaceWith(input);
+  input.focus();
+  input.select();
+
+  const commit = () => {
+    const nextVal = dk === 'num'
+      ? input.value.replace(/[^\d]/g, '')
+      : input.value.trim().toUpperCase().replace(/\s+/g, '');
+
+    if (!nextVal || nextVal === oldVal) {
+      render();
+      return;
+    }
+    if (data[dk].some(i => i.v === nextVal)) {
+      msg('Cette valeur existe déjà.', 'err');
+      render();
+      return;
+    }
+    const target = data[dk].find(i => i.v === oldVal);
+    if (target) {
+      target.v = nextVal;
+      target.c = 100;
+      target.manual = true;
+    }
+    badges();
+    updateScore();
+    render();
+    saveToHistory();
+    msg('Valeur mise à jour !', 'ok');
+  };
+
+  input.onblur = commit;
+  input.onkeydown = e => {
+    if (e.key === 'Enter') input.blur();
+    if (e.key === 'Escape') render();
+  };
+};
+
+window.copyOne = val => {
+  copyTextToClipboard(val, 'Ligne copiée !');
+};
+
+window.rm = (k, v) => {
+  data[k] = data[k].filter(i => i.v !== v);
+  badges();
+  updateScore();
+  render();
+  msg('Élément supprimé', 'ok');
+};
+
+$('btn-format').onclick = () => {
+  fmt = !fmt;
+  $('btn-format').textContent = fmt ? '⚙️ Format Collé' : '⚙️ Formater (Espaces)';
+  render();
+};
+
+function msg(txt, typ) {
+  if (typ === 'load') {
+    st.className = 'status load';
+    st.style.display = 'flex';
+    st.innerHTML = `<div class="spinner"></div> <span>${escapeHtml(txt)}</span>`;
+  } else {
+    const t = $('toast');
+    t.textContent = txt;
+    t.className = typ === 'ok' ? '' : 'error';
+    t.style.display = 'flex';
+    st.style.display = 'none';
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      t.style.display = 'none';
+    }, 3000);
+  }
+}
+
+function getTxt() {
+  return [...document.querySelector('.panel.active').querySelectorAll('.val')]
+    .map(e => e.textContent)
+    .join('\n');
+}
+
+function copyTextToClipboard(text, successMsg) {
+  if (!text) return msg('Rien à copier.', 'err');
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text)
+      .then(() => msg(successMsg, 'ok'))
+      .catch(() => fallbackCopy(text, successMsg));
+  } else {
+    fallbackCopy(text, successMsg);
+  }
+}
+
+$('btn-copy').onclick = () => {
+  copyTextToClipboard(getTxt(), 'Onglet copié !');
+};
+
+function fallbackCopy(t, successMsg) {
+  const ta = document.createElement('textarea');
+  ta.value = t;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  try {
+    document.execCommand('copy');
+    msg(successMsg, 'ok');
+  } catch {
+    msg('Erreur copie.', 'err');
+  } finally {
+    document.body.removeChild(ta);
+  }
+}
+
+function triggerDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const l = document.createElement('a');
+  l.href = url;
+  l.download = filename;
+  document.body.appendChild(l);
+  l.click();
+  document.body.removeChild(l);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+$('btn-dl').onclick = () => {
+  const t = getTxt();
+  if (!t) return msg('Rien à télécharger.', 'err');
+  const b = new Blob([t], { type: 'text/plain;charset=utf-8' });
+  triggerDownload(b, `ADV_Export_${Date.now()}.txt`);
+  msg('Téléchargement .txt réussi !', 'ok');
+};
+
+$('btn-csv').onclick = () => {
+  const k = getActiveCategory();
+  const d = data[k];
+  if (!d.length) return msg('Aucune donnée dans cet onglet.', 'err');
+  const lines = ['Valeur;Fiabilite'];
+  d.forEach(r => {
+    const val = k === 'num' ? formatNumDisplay(r.v) : r.v;
+    lines.push(`${val};${r.c}%`);
+  });
+  const b = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  triggerDownload(b, `ADV_${k.toUpperCase()}_${Date.now()}.csv`);
+  msg('Export CSV onglet réussi !', 'ok');
+};
+
+$('btn-csv-all').onclick = () => {
+  const total = data.sim.length + data.num.length + data.lsi.length;
+  if (!total) return msg('Aucune donnée à exporter.', 'err');
+  const lines = ['Categorie;Valeur;Fiabilite'];
+  data.sim.forEach(r => lines.push(`SIM;${r.v};${r.c}%`));
+  data.num.forEach(r => lines.push(`NUMERO;${formatNumDisplay(r.v)};${r.c}%`));
+  data.lsi.forEach(r => lines.push(`LSI;${r.v};${r.c}%`));
+  const b = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  triggerDownload(b, `ADV_COMPLET_${Date.now()}.csv`);
+  msg('Export CSV complet réussi !', 'ok');
+};
+
+function resetApp() {
+  pr.style.display = 'none';
+  pr.src = '';
+  fi.value = '';
+  ws.style.display = 'none';
+  st.style.display = 'none';
+  $('search').value = '';
+  dr.classList.remove('has-image');
+  data = { sim: [], num: [], lsi: [] };
+  badges();
+  updateScore();
+  ['l-sim', 'l-num', 'l-lsi'].forEach(id => { $(id).innerHTML = ''; });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+$('btn-clr').onclick = resetApp;
+
+function getHistory() {
+  try {
+    return JSON.parse(localStorage.getItem('adv_hist') || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveToHistory() {
+  const total = data.sim.length + data.num.length + data.lsi.length;
+  if (!total) return;
+  const hist = getHistory();
+  const now = new Date();
+  const entry = {
+    date: `${now.toLocaleDateString()} ${now.toLocaleTimeString().slice(0, 5)}`,
+    data: JSON.parse(JSON.stringify(data))
+  };
+  hist.unshift(entry);
+  if (hist.length > 15) hist.pop();
+  localStorage.setItem('adv_hist', JSON.stringify(hist));
+}
+
+function openHist() {
+  const modal = $('histModal');
+  const list = $('histList');
+  const hist = getHistory();
+  $('btn-clear-hist').style.display = hist.length ? 'inline-block' : 'none';
+
+  if (!hist.length) {
+    list.innerHTML = '<p style="color:var(--text-muted);text-align:center;padding:2rem 0;">Aucun historique disponible.</p>';
+  } else {
+    list.innerHTML = hist.map((h, idx) => {
+      const sLen = h.data?.sim?.length || 0;
+      const nLen = h.data?.num?.length || 0;
+      const lLen = h.data?.lsi?.length || 0;
+      const total = sLen + nLen + lLen;
+      return `<div class="hist-item">
+        <div>
+          <div class="hist-title">${total} élément(s) extrait(s)</div>
+          <div class="hist-sub">${sLen} SIM · ${nLen} Numéros · ${lLen} LSI</div>
+          <div class="hist-date">${escapeHtml(h.date)}</div>
+        </div>
+        <div class="hist-actions">
+          <button class="hist-btn" onclick="loadHist(${idx})">Restaurer</button>
+          <button class="hist-del" onclick="deleteHist(${idx})" title="Supprimer ce lot">🗑️</button>
+        </div>
+      </div>`;
+    }).join('');
+  }
+  modal.style.display = 'flex';
+}
+
+window.loadHist = idx => {
+  const hist = getHistory();
+  if (hist[idx]?.data) {
+    data = {
+      sim: Array.isArray(hist[idx].data.sim) ? hist[idx].data.sim : [],
+      num: Array.isArray(hist[idx].data.num) ? hist[idx].data.num : [],
+      lsi: Array.isArray(hist[idx].data.lsi) ? hist[idx].data.lsi : []
+    };
+    badges();
+    updateScore();
+    render();
+    ws.style.display = 'block';
+    dr.classList.add('has-image');
+    pr.style.display = 'none';
+    closeHist();
+    msg('Historique restauré !', 'ok');
+  }
+};
+
+window.deleteHist = idx => {
+  const hist = getHistory();
+  hist.splice(idx, 1);
+  localStorage.setItem('adv_hist', JSON.stringify(hist));
+  openHist();
+  msg('Entrée supprimée.', 'ok');
+};
+
+window.clearHist = () => {
+  localStorage.removeItem('adv_hist');
+  openHist();
+  msg('Historique vidé.', 'ok');
+};
+
+function closeHist() {
+  $('histModal').style.display = 'none';
+}
+
+window.onclick = event => {
+  if (event.target === $('histModal')) closeHist();
+};
+
+function exSIM(t) {
+  const r = [];
+  const clean = t
+    .replace(/[oO]/g, '0')
+    .replace(/[ilI]/g, '1')
+    .replace(/[^a-zA-Z0-9]/g, '');
+
+  const regex = /89[A-Z0-9]{15,22}F?/gi;
+  let m;
+  while ((m = regex.exec(clean)) !== null) {
+    let match = m[0].toUpperCase();
+    if (match.length > 20) match = match.slice(0, 20);
+    if (match.length < 18) continue;
+
+    const isExact20 = match.length === 20;
+    const conf = isExact20 ? 95 : 65;
+    r.push({ v: match, c: conf });
+  }
+  return r;
+}
+
+function exNUM(t) {
+  const r = [];
+  const seen = new Set();
+  const lines = t.split(/[\r\n]+/);
+
+  for (const line of lines) {
+    const digitsOnly = line.replace(/[^\d]/g, '');
+    const blocks = digitsOnly.match(/\d{10,}/g) || [];
+
+    for (const block of blocks) {
+      if (block.length === 10) {
+        if (/^(27|07|05|01)/.test(block) && !seen.has(block)) {
+          seen.add(block);
+          r.push({ v: block, c: 95 });
+        }
+      } else {
+        for (let i = 0; i <= block.length - 10; i++) {
+          const candidate = block.slice(i, i + 10);
+          if (/^(27|07|05|01)/.test(candidate) && !seen.has(candidate)) {
+            seen.add(candidate);
+            r.push({ v: candidate, c: 75 });
+          }
+        }
+      }
+    }
+  }
+  return r;
+}
+
+function exLSI(t) {
+  const r = [];
+  const seen = new Set();
+  const matches = t.match(/\b(SYTHD|BUVPN|VPNLL)\d{6}\b/gi) || [];
+
+  for (const raw of matches) {
+    const upper = raw.toUpperCase();
+    if (!seen.has(upper)) {
+      seen.add(upper);
+      r.push({ v: upper, c: raw === upper ? 100 : 90 });
+    }
+  }
+  return r;
+}
+
+updateManualPlaceholder();
+</script>
+</body>
+</html>
