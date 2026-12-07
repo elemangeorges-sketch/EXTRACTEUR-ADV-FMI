@@ -8,7 +8,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/build/pdf.min.js"></script>
 <style>
-:root{--bg-body:#09090b;--bg-surface:#18181b;--bg-hover:#27272a;--primary:#FF7900;--primary-hover:#EA580C;--text-main:#F8FAFC;--text-muted:#A1A1AA;--border:#27272A;--border-light:#3F3F46;--error:#EF4444;--success:#22C55E;--radius-lg:20px;--radius-md:12px;--radius-sm:8px;--transition:all 0.25s cubic-bezier(0.4,0,0.2,1);--font-mono:'JetBrains Mono',monospace}
+:root{--bg-body:#09090b;--bg-surface:#18181b;--bg-hover:#27272a;--primary:#FF7900;--primary-hover:#EA580C;--text-main:#F8FAFC;--text-muted:#A1A1AA;--border:#27272A;--border-light:#3F3F46;--error:#EF4444;--success:#22C55E;--ai:#38BDF8;--radius-lg:20px;--radius-md:12px;--radius-sm:8px;--transition:all 0.25s cubic-bezier(0.4,0,0.2,1);--font-mono:'JetBrains Mono',monospace}
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'Inter',sans-serif;background-color:var(--bg-body);color:var(--text-main);min-height:100vh;display:flex;flex-direction:column;align-items:center;background-image:radial-gradient(circle at 50% -20%,rgba(255,121,0,.15),transparent 50%);background-attachment:fixed;-webkit-font-smoothing:antialiased}
 header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);z-index:100;display:flex;justify-content:center}
@@ -62,6 +62,14 @@ header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filt
 .manual-bar input:focus{outline:none;border-color:var(--primary)}
 .manual-bar button{background:var(--bg-hover);color:#fff;border:1px solid var(--border-light);padding:.65rem 1.1rem;border-radius:var(--radius-sm);font-weight:700;cursor:pointer;transition:var(--transition);white-space:nowrap}
 .manual-bar button:hover{background:var(--primary);color:#000;border-color:var(--primary)}
+.ai-box{margin:1rem 1.5rem 0;background:rgba(56,189,248,.06);border:1px solid rgba(56,189,248,.25);border-radius:var(--radius-md);padding:1rem 1.2rem;display:flex;flex-direction:column;gap:.75rem}
+.ai-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.6rem}
+.ai-title{font-weight:800;font-size:.95rem;color:var(--ai);display:flex;align-items:center;gap:.45rem}
+.ai-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.btn-ai{background:rgba(56,189,248,.14);color:var(--ai);border:1px solid rgba(56,189,248,.35);padding:.5rem .9rem;border-radius:var(--radius-sm);font-weight:700;font-size:.82rem;cursor:pointer;transition:var(--transition)}
+.btn-ai:hover{background:var(--ai);color:#000}
+.ai-report{background:var(--bg-body);border:1px solid var(--border);border-radius:var(--radius-sm);padding:.85rem 1rem;font-size:.86rem;line-height:1.5;color:var(--text-main);display:none;white-space:pre-line}
+.ai-report.show{display:block}
 .panel{display:none;padding:1.2rem 1.5rem 1.5rem}
 .panel.active{display:block}
 .list{display:flex;flex-direction:column;gap:.5rem;max-height:400px;overflow-y:auto;padding-right:.5rem}
@@ -70,7 +78,8 @@ header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filt
 .list::-webkit-scrollbar-thumb{background:var(--border-light);border-radius:4px}
 .list::-webkit-scrollbar-thumb:hover{background:var(--primary)}
 .item{display:flex;align-items:center;gap:.8rem;padding:.9rem 1.1rem;background:var(--bg-body);border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:var(--radius-md);transition:var(--transition)}
-.item:hover{background:#1c1c1f;border-color:var(--border-light);border-left-color:var(--primary)}
+.item.warn{border-left-color:#F59E0B}
+.item:hover{background:#1c1c1f;border-color:var(--border-light)}
 .val{color:#fff;font-weight:600;font-family:var(--font-mono);font-size:1.05rem;flex:1;word-break:break-all;letter-spacing:.5px;cursor:pointer;padding:.2rem .4rem;border-radius:6px;transition:var(--transition)}
 .val:hover{background:rgba(255,255,255,.06)}
 .val-edit{flex:1;background:var(--bg-surface);border:1px solid var(--primary);color:#fff;font-family:var(--font-mono);font-size:1rem;padding:.35rem .6rem;border-radius:6px;outline:none}
@@ -126,12 +135,12 @@ header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filt
 <body>
 <div id="toast">Action réussie</div>
 
-<div class="modal" id="histModal">
+<div class="modal" id="histModal" role="dialog" aria-modal="true" aria-labelledby="histTitle">
   <div class="modal-content">
-    <span class="modal-close" onclick="closeHist()">×</span>
+    <span class="modal-close" onclick="closeHist()" title="Fermer">×</span>
     <div class="modal-header">
-      <h2 style="font-weight:800;font-size:1.4rem;">🕒 Historique des lots</h2>
-      <button class="hist-del" id="btn-clear-hist" onclick="clearHist()">Vider tout</button>
+      <h2 id="histTitle" style="font-weight:800;font-size:1.4rem;">🕒 Historique des lots</h2>
+      <button type="button" class="hist-del" id="btn-clear-hist" onclick="clearHist()">Vider tout</button>
     </div>
     <div id="histList"></div>
   </div>
@@ -146,7 +155,7 @@ header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filt
         <p>Images & PDF intelligents</p>
       </div>
     </div>
-    <button class="btn btn-hist" onclick="openHist()">🕒 Historique</button>
+    <button type="button" class="btn btn-hist" onclick="openHist()">🕒 Historique</button>
   </div>
 </header>
 
@@ -156,7 +165,7 @@ header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filt
       📄 Pages PDF à analyser :
       <input type="text" id="pdf-pages" placeholder="Toutes (ex: 1-3, 5)">
     </label>
-    <span class="pdf-hint">Laissez vide pour analyser jusqu'à 10 pages automatiquement.</span>
+    <span class="pdf-hint">Vide = jusqu'à 10 pages automatiquement.</span>
   </div>
 
   <div class="upload" id="drop">
@@ -183,9 +192,9 @@ header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filt
     </div>
 
     <div class="tabs">
-      <button class="tab active" data-target="t-sim">📇 Réf. SIM <span class="badge" id="b-sim">0</span></button>
-      <button class="tab" data-target="t-num">📞 Numéros <span class="badge" id="b-num">0</span></button>
-      <button class="tab" data-target="t-lsi">🔖 LSI / LS <span class="badge" id="b-lsi">0</span></button>
+      <button type="button" class="tab active" data-target="t-sim">📇 Réf. SIM <span class="badge" id="b-sim">0</span></button>
+      <button type="button" class="tab" data-target="t-num">📞 Numéros <span class="badge" id="b-num">0</span></button>
+      <button type="button" class="tab" data-target="t-lsi">🔖 LSI / LS <span class="badge" id="b-lsi">0</span></button>
     </div>
 
     <div class="manual-bar">
@@ -193,19 +202,31 @@ header{position:sticky;top:0;width:100%;background:rgba(9,9,11,.8);backdrop-filt
       <button type="button" id="btn-manual-add">+ Ajouter</button>
     </div>
 
+    <div class="ai-box">
+      <div class="ai-top">
+        <span class="ai-title">🤖 Assistant IA Gratuit (Analyse & Contrôle)</span>
+        <div class="ai-actions">
+          <button type="button" class="btn-ai" id="btn-ai-audit">🔍 Auditer les anomalies</button>
+          <button type="button" class="btn-ai" id="btn-ai-summary">📝 Générer rapport ADV</button>
+          <button type="button" class="btn-ai" id="btn-ai-copy">📋 Copier rapport</button>
+        </div>
+      </div>
+      <div class="ai-report" id="ai-report"></div>
+    </div>
+
     <div class="panel active" id="t-sim"><div class="list" id="l-sim"></div></div>
     <div class="panel" id="t-num"><div class="list" id="l-num"></div></div>
     <div class="panel" id="t-lsi"><div class="list" id="l-lsi"></div></div>
 
     <div class="actions-wrapper">
-      <button class="btn btn-add" id="btn-add">➕ Ajouter d'autres fichiers à la suite</button>
+      <button type="button" class="btn btn-add" id="btn-add">➕ Ajouter d'autres fichiers à la suite</button>
       <div class="actions">
-        <button class="btn btn-pri" id="btn-copy">📋 Copier l'onglet</button>
-        <button class="btn btn-sec" id="btn-dl">💾 .txt</button>
-        <button class="btn btn-sec" id="btn-csv">📊 .csv (Onglet)</button>
-        <button class="btn btn-sec" id="btn-csv-all">📦 .csv (Tout)</button>
-        <button class="btn btn-tog" id="btn-format">⚙️ Formater (Espaces)</button>
-        <button class="btn btn-sec" id="btn-clr" style="flex:0;padding:0.85rem;" title="Tout effacer">🗑️</button>
+        <button type="button" class="btn btn-pri" id="btn-copy">📋 Copier l'onglet</button>
+        <button type="button" class="btn btn-sec" id="btn-dl">💾 .txt</button>
+        <button type="button" class="btn btn-sec" id="btn-csv">📊 .csv (Onglet)</button>
+        <button type="button" class="btn btn-sec" id="btn-csv-all">📦 .csv (Tout)</button>
+        <button type="button" class="btn btn-tog" id="btn-format">⚙️ Formater (Espaces)</button>
+        <button type="button" class="btn btn-sec" id="btn-clr" style="flex:0;padding:0.85rem;" title="Tout effacer">🗑️</button>
       </div>
     </div>
   </div>
@@ -225,6 +246,7 @@ const dr = $('drop'), fi = $('file'), pr = $('preview'), st = $('status'), ws = 
 
 let fmt = false;
 let data = { sim: [], num: [], lsi: [] };
+let flaggedSet = new Set();
 let isProcessing = false;
 let toastTimer = null;
 
@@ -239,8 +261,11 @@ function sleep(ms) {
 }
 
 function getActiveCategory() {
-  const act = document.querySelector('.tab.active').dataset.target;
-  return act === 't-num' ? 'num' : act === 't-lsi' ? 'lsi' : 'sim';
+  const act = document.querySelector('.tab.active');
+  if (!act) return 'sim';
+  if (act.dataset.target === 't-num') return 'num';
+  if (act.dataset.target === 't-lsi') return 'lsi';
+  return 'sim';
 }
 
 function updateManualPlaceholder() {
@@ -279,7 +304,6 @@ function addManualItem() {
   badges();
   updateScore();
   render();
-  saveToHistory();
   msg('Élément ajouté manuellement !', 'ok');
 }
 
@@ -287,6 +311,105 @@ $('btn-manual-add').onclick = addManualItem;
 $('manual-input').addEventListener('keydown', e => {
   if (e.key === 'Enter') addManualItem();
 });
+
+function getHistoricalValuesSet() {
+  const set = new Set();
+  for (const entry of getHistory()) {
+    for (const k of ['sim', 'num', 'lsi']) {
+      for (const item of (entry?.data?.[k] || [])) {
+        if (item?.v) set.add(item.v);
+      }
+    }
+  }
+  return set;
+}
+
+function runAiAudit() {
+  const total = data.sim.length + data.num.length + data.lsi.length;
+  if (!total) return msg('Aucune donnée à auditer.', 'err');
+
+  flaggedSet.clear();
+  const histSet = getHistoricalValuesSet();
+  const notes = [];
+
+  for (const item of data.sim) {
+    const reasons = [];
+    if (item.v.length !== 20) reasons.push(`longueur ${item.v.length} au lieu de 20`);
+    if (item.c < 80) reasons.push(`fiabilité ${item.c}%`);
+    if (histSet.has(item.v)) reasons.push('déjà vu dans l’historique');
+    if (reasons.length) {
+      flaggedSet.add(`sim:${item.v}`);
+      notes.push(`• SIM ${item.v} → ${reasons.join(', ')}`);
+    }
+  }
+
+  for (const item of data.num) {
+    const reasons = [];
+    if (!/^(27|07|05|01)\d{8}$/.test(item.v)) reasons.push('format/préfixe à vérifier');
+    if (item.c < 80) reasons.push(`fiabilité ${item.c}%`);
+    if (histSet.has(item.v)) reasons.push('déjà vu dans l’historique');
+    if (reasons.length) {
+      flaggedSet.add(`num:${item.v}`);
+      notes.push(`• Numéro ${formatNumDisplay(item.v)} → ${reasons.join(', ')}`);
+    }
+  }
+
+  for (const item of data.lsi) {
+    const reasons = [];
+    if (!/^(SYTHD|BUVPN|VPNLL)\d{6}$/.test(item.v)) reasons.push('format LSI inhabituel');
+    if (histSet.has(item.v)) reasons.push('déjà vu dans l’historique');
+    if (reasons.length) {
+      flaggedSet.add(`lsi:${item.v}`);
+      notes.push(`• LSI ${item.v} → ${reasons.join(', ')}`);
+    }
+  }
+
+  const box = $('ai-report');
+  box.classList.add('show');
+  if (!notes.length) {
+    box.textContent = `✅ Audit IA terminé : ${total} élément(s) vérifié(s), aucune anomalie détectée.`;
+  } else {
+    box.textContent = `⚠️ Audit IA : ${notes.length} point(s) à vérifier (mis en surbrillance dans les listes)\n` + notes.join('\n');
+  }
+  render();
+  msg('Audit IA terminé !', 'ok');
+}
+
+function runAiSummary() {
+  const total = data.sim.length + data.num.length + data.lsi.length;
+  if (!total) return msg('Aucune donnée pour le rapport.', 'err');
+
+  const lines = [
+    `📊 RAPPORT D'EXTRACTION ADV FMI (${new Date().toLocaleDateString()})`,
+    `Total : ${total} élément(s) — SIM: ${data.sim.length} | Numéros: ${data.num.length} | LSI: ${data.lsi.length}`
+  ];
+
+  if (data.sim.length) {
+    lines.push('\n[Références SIM]');
+    data.sim.forEach(i => lines.push(`- ${i.v} (${i.c}%)`));
+  }
+  if (data.num.length) {
+    lines.push('\n[Numéros]');
+    data.num.forEach(i => lines.push(`- ${formatNumDisplay(i.v)} (${i.c}%)`));
+  }
+  if (data.lsi.length) {
+    lines.push('\n[LSI / LS]');
+    data.lsi.forEach(i => lines.push(`- ${i.v} (${i.c}%)`));
+  }
+
+  const box = $('ai-report');
+  box.classList.add('show');
+  box.textContent = lines.join('\n');
+  msg('Rapport ADV généré !', 'ok');
+}
+
+$('btn-ai-audit').onclick = runAiAudit;
+$('btn-ai-summary').onclick = runAiSummary;
+$('btn-ai-copy').onclick = () => {
+  const txt = $('ai-report').textContent.trim();
+  if (!txt) return runAiSummary();
+  copyTextToClipboard(txt, 'Rapport IA copié !');
+};
 
 ['dragover', 'dragleave', 'drop'].forEach(e => {
   dr.addEventListener(e, ev => {
@@ -298,11 +421,11 @@ dr.addEventListener('dragover', () => dr.classList.add('drag'));
 dr.addEventListener('dragleave', () => dr.classList.remove('drag'));
 dr.addEventListener('drop', e => {
   dr.classList.remove('drag');
-  if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  if (e.dataTransfer.files && e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
 });
 dr.onclick = () => fi.click();
 fi.onchange = () => {
-  if (fi.files.length) handleFiles(fi.files);
+  if (fi.files && fi.files.length) handleFiles(fi.files);
 };
 $('search').addEventListener('input', () => render());
 $('btn-add').onclick = () => fi.click();
@@ -345,6 +468,9 @@ async function handleFiles(files) {
   if (!hadData) {
     ws.style.display = 'none';
     $('search').value = '';
+    $('ai-report').classList.remove('show');
+    $('ai-report').textContent = '';
+    flaggedSet.clear();
   }
 
   let extractedAny = false;
@@ -483,7 +609,7 @@ function mergeUnique(targetArr, incomingArr) {
     if (!existing) {
       targetArr.push(item);
       added = true;
-    } else if (item.c > existing.c) {
+    } else if (item.c > existing.c && !existing.manual) {
       existing.c = item.c;
     }
   }
@@ -527,26 +653,53 @@ function render() {
   const q = $('search').value.trim().toLowerCase();
 
   const el = $(lid);
+  el.innerHTML = '';
+
   const items = data[dk].filter(i => i.v.toLowerCase().includes(q));
   if (!items.length) {
     el.innerHTML = '<div class="empty">Aucune donnée extraite pour le moment.</div>';
     return;
   }
 
-  el.innerHTML = items.map(i => {
-    const displayVal = dk === 'num' ? formatNumDisplay(i.v) : i.v;
-    const confClass = i.manual ? 'c-man' : (i.c >= 90 ? 'c-h' : 'c-m');
-    const confLabel = i.manual ? 'Manuel' : `${i.c}% fiable`;
-    return `<div class="item" data-val="${escapeHtml(i.v)}">
-      <span class="val" title="Cliquer pour modifier" onclick="startEdit(this, '${dk}', '${escapeHtml(i.v)}')">${escapeHtml(displayVal)}</span>
-      <span class="conf ${confClass}">${escapeHtml(confLabel)}</span>
-      <button class="icon-btn" onclick="copyOne('${escapeHtml(displayVal)}')" title="Copier cette ligne">📋</button>
-      <button class="icon-btn del" onclick="rm('${dk}', '${escapeHtml(i.v)}')" title="Supprimer">✕</button>
-    </div>`;
-  }).join('');
+  items.forEach(item => {
+    const displayVal = dk === 'num' ? formatNumDisplay(item.v) : item.v;
+    const confClass = item.manual ? 'c-man' : (item.c >= 90 ? 'c-h' : 'c-m');
+    const confLabel = item.manual ? 'Manuel' : `${item.c}% fiable`;
+    const isWarn = flaggedSet.has(`${dk}:${item.v}`);
+
+    const row = document.createElement('div');
+    row.className = isWarn ? 'item warn' : 'item';
+
+    const valSpan = document.createElement('span');
+    valSpan.className = 'val';
+    valSpan.title = isWarn ? 'Signalé par l’Audit IA — Cliquer pour modifier' : 'Cliquer pour modifier';
+    valSpan.textContent = displayVal;
+    valSpan.onclick = () => startEdit(valSpan, dk, item.v);
+
+    const confSpan = document.createElement('span');
+    confSpan.className = `conf ${confClass}`;
+    confSpan.textContent = confLabel;
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'icon-btn';
+    copyBtn.title = 'Copier cette ligne';
+    copyBtn.textContent = '📋';
+    copyBtn.onclick = () => copyOne(displayVal);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'icon-btn del';
+    delBtn.title = 'Supprimer';
+    delBtn.textContent = '✕';
+    delBtn.onclick = () => rm(dk, item.v);
+
+    row.append(valSpan, confSpan, copyBtn, delBtn);
+    el.appendChild(row);
+  });
 }
 
-window.startEdit = (spanEl, dk, oldVal) => {
+function startEdit(spanEl, dk, oldVal) {
   const input = document.createElement('input');
   input.type = 'text';
   input.className = 'val-edit';
@@ -555,7 +708,11 @@ window.startEdit = (spanEl, dk, oldVal) => {
   input.focus();
   input.select();
 
+  let done = false;
   const commit = () => {
+    if (done) return;
+    done = true;
+
     const nextVal = dk === 'num'
       ? input.value.replace(/[^\d]/g, '')
       : input.value.trim().toUpperCase().replace(/\s+/g, '');
@@ -571,6 +728,7 @@ window.startEdit = (spanEl, dk, oldVal) => {
     }
     const target = data[dk].find(i => i.v === oldVal);
     if (target) {
+      flaggedSet.delete(`${dk}:${oldVal}`);
       target.v = nextVal;
       target.c = 100;
       target.manual = true;
@@ -578,28 +736,33 @@ window.startEdit = (spanEl, dk, oldVal) => {
     badges();
     updateScore();
     render();
-    saveToHistory();
     msg('Valeur mise à jour !', 'ok');
   };
 
   input.onblur = commit;
   input.onkeydown = e => {
-    if (e.key === 'Enter') input.blur();
-    if (e.key === 'Escape') render();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      input.blur();
+    } else if (e.key === 'Escape') {
+      done = true;
+      render();
+    }
   };
-};
+}
 
-window.copyOne = val => {
+function copyOne(val) {
   copyTextToClipboard(val, 'Ligne copiée !');
-};
+}
 
-window.rm = (k, v) => {
+function rm(k, v) {
+  flaggedSet.delete(`${k}:${v}`);
   data[k] = data[k].filter(i => i.v !== v);
   badges();
   updateScore();
   render();
   msg('Élément supprimé', 'ok');
-};
+}
 
 $('btn-format').onclick = () => {
   fmt = !fmt;
@@ -654,8 +817,8 @@ function fallbackCopy(t, successMsg) {
   document.body.appendChild(ta);
   ta.select();
   try {
-    document.execCommand('copy');
-    msg(successMsg, 'ok');
+    const ok = document.execCommand('copy');
+    msg(ok ? successMsg : 'Erreur copie.', ok ? 'ok' : 'err');
   } catch {
     msg('Erreur copie.', 'err');
   } finally {
@@ -715,6 +878,9 @@ function resetApp() {
   ws.style.display = 'none';
   st.style.display = 'none';
   $('search').value = '';
+  $('ai-report').classList.remove('show');
+  $('ai-report').textContent = '';
+  flaggedSet.clear();
   dr.classList.remove('has-image');
   data = { sim: [], num: [], lsi: [] };
   badges();
@@ -726,7 +892,8 @@ $('btn-clr').onclick = resetApp;
 
 function getHistory() {
   try {
-    return JSON.parse(localStorage.getItem('adv_hist') || '[]');
+    const raw = JSON.parse(localStorage.getItem('adv_hist') || '[]');
+    return Array.isArray(raw) ? raw : [];
   } catch {
     return [];
   }
@@ -736,14 +903,21 @@ function saveToHistory() {
   const total = data.sim.length + data.num.length + data.lsi.length;
   if (!total) return;
   const hist = getHistory();
+  const snapshot = JSON.stringify(data);
+  if (hist.length && JSON.stringify(hist[0].data) === snapshot) return;
+
   const now = new Date();
   const entry = {
     date: `${now.toLocaleDateString()} ${now.toLocaleTimeString().slice(0, 5)}`,
-    data: JSON.parse(JSON.stringify(data))
+    data: JSON.parse(snapshot)
   };
   hist.unshift(entry);
   if (hist.length > 15) hist.pop();
-  localStorage.setItem('adv_hist', JSON.stringify(hist));
+  try {
+    localStorage.setItem('adv_hist', JSON.stringify(hist));
+  } catch (e) {
+    console.warn('Stockage historique indisponible :', e);
+  }
 }
 
 function openHist() {
@@ -764,11 +938,11 @@ function openHist() {
         <div>
           <div class="hist-title">${total} élément(s) extrait(s)</div>
           <div class="hist-sub">${sLen} SIM · ${nLen} Numéros · ${lLen} LSI</div>
-          <div class="hist-date">${escapeHtml(h.date)}</div>
+          <div class="hist-date">${escapeHtml(h.date || '')}</div>
         </div>
         <div class="hist-actions">
-          <button class="hist-btn" onclick="loadHist(${idx})">Restaurer</button>
-          <button class="hist-del" onclick="deleteHist(${idx})" title="Supprimer ce lot">🗑️</button>
+          <button type="button" class="hist-btn" onclick="loadHist(${idx})">Restaurer</button>
+          <button type="button" class="hist-del" onclick="deleteHist(${idx})" title="Supprimer ce lot">🗑️</button>
         </div>
       </div>`;
     }).join('');
@@ -776,7 +950,7 @@ function openHist() {
   modal.style.display = 'flex';
 }
 
-window.loadHist = idx => {
+function loadHist(idx) {
   const hist = getHistory();
   if (hist[idx]?.data) {
     data = {
@@ -784,6 +958,8 @@ window.loadHist = idx => {
       num: Array.isArray(hist[idx].data.num) ? hist[idx].data.num : [],
       lsi: Array.isArray(hist[idx].data.lsi) ? hist[idx].data.lsi : []
     };
+    flaggedSet.clear();
+    $('ai-report').classList.remove('show');
     badges();
     updateScore();
     render();
@@ -793,21 +969,21 @@ window.loadHist = idx => {
     closeHist();
     msg('Historique restauré !', 'ok');
   }
-};
+}
 
-window.deleteHist = idx => {
+function deleteHist(idx) {
   const hist = getHistory();
   hist.splice(idx, 1);
   localStorage.setItem('adv_hist', JSON.stringify(hist));
   openHist();
   msg('Entrée supprimée.', 'ok');
-};
+}
 
-window.clearHist = () => {
+function clearHist() {
   localStorage.removeItem('adv_hist');
   openHist();
   msg('Historique vidé.', 'ok');
-};
+}
 
 function closeHist() {
   $('histModal').style.display = 'none';
@@ -817,8 +993,15 @@ window.onclick = event => {
   if (event.target === $('histModal')) closeHist();
 };
 
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('histModal').style.display === 'flex') {
+    closeHist();
+  }
+});
+
 function exSIM(t) {
   const r = [];
+  const seen = new Set();
   const clean = t
     .replace(/[oO]/g, '0')
     .replace(/[ilI]/g, '1')
@@ -829,7 +1012,8 @@ function exSIM(t) {
   while ((m = regex.exec(clean)) !== null) {
     let match = m[0].toUpperCase();
     if (match.length > 20) match = match.slice(0, 20);
-    if (match.length < 18) continue;
+    if (match.length < 18 || seen.has(match)) continue;
+    seen.add(match);
 
     const isExact20 = match.length === 20;
     const conf = isExact20 ? 95 : 65;
@@ -854,11 +1038,15 @@ function exNUM(t) {
           r.push({ v: block, c: 95 });
         }
       } else {
-        for (let i = 0; i <= block.length - 10; i++) {
+        let i = 0;
+        while (i <= block.length - 10) {
           const candidate = block.slice(i, i + 10);
           if (/^(27|07|05|01)/.test(candidate) && !seen.has(candidate)) {
             seen.add(candidate);
             r.push({ v: candidate, c: 75 });
+            i += 10;
+          } else {
+            i += 1;
           }
         }
       }
