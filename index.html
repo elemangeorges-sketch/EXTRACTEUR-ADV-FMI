@@ -271,10 +271,15 @@ async function handleFile(f){
     } 
     else if(f.type.startsWith('image/')){
       if(f.size > 5*1024*1024) throw new Error('Image trop lourde (max 5 Mo).');
-      showPreview(f); 
-      msg(`Analyse de l'image...`,'load');
       
-      const txt = await ocrSpace(f);
+      // 🌟 OPTIMISATION : On compresse l'image avant de l'envoyer pour que ce soit ultra rapide
+      msg(`Optimisation de l'image...`,'load');
+      const compressedFile = await compressImage(f);
+      
+      showPreview(compressedFile); 
+      msg(`Envoi à l'IA...`,'load');
+      
+      const txt = await ocrSpace(compressedFile);
       if(txt) { processText(txt); }
     }
 
@@ -295,6 +300,43 @@ async function handleFile(f){
   } finally {
     fi.value = '';
   }
+}
+
+// 🌟 NOUVELLE FONCTION DE COMPRESSION D'IMAGE (ULTRA RAPIDE)
+function compressImage(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target.result;
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        
+        // Taille maximale de 1600px (Largement suffisant pour l'OCR)
+        const MAX_SIZE = 1600; 
+        if (width > height && width > MAX_SIZE) {
+          height *= MAX_SIZE / width;
+          width = MAX_SIZE;
+        } else if (height > MAX_SIZE) {
+          width *= MAX_SIZE / height;
+          height = MAX_SIZE;
+        }
+        
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+        
+        // Compression en JPEG à 85% (Parfait pour l'OCR, ultra léger)
+        canvas.toBlob((blob) => {
+          resolve(new File([blob], file.name, { type: 'image/jpeg' }));
+        }, 'image/jpeg', 0.85);
+      };
+    };
+  });
 }
 
 async function ocrSpace(file) {
@@ -330,6 +372,7 @@ function showPreview(fileOrBlob) {
   r.readAsDataURL(fileOrBlob);
 }
 
+// 🌟 OPTIMISATION PDF : Résolution et format JPEG au lieu de PNG
 async function pdfToImages(file) {
   const arrayBuffer = await file.arrayBuffer();
   const pdf = await pdfjsLib.getDocument(arrayBuffer).promise;
@@ -338,15 +381,16 @@ async function pdfToImages(file) {
   
   for (let i = 1; i <= maxPages; i++) {
     const page = await pdf.getPage(i);
-    const viewport = page.getViewport({ scale: 2.0 }); 
+    const viewport = page.getViewport({ scale: 1.5 }); // Réduit de 2.0 à 1.5 pour la vitesse
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
     canvas.height = viewport.height; canvas.width = viewport.width;
     
     await page.render({ canvasContext: context, viewport: viewport }).promise;
     
-    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
-    const fileObj = new File([blob], `page_${i}.png`, { type: 'image/png' });
+    // Utilisation de JPEG qualité 85% au lieu de PNG
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+    const fileObj = new File([blob], `page_${i}.jpg`, { type: 'image/jpeg' });
     images.push(fileObj);
   }
   return images;
