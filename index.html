@@ -3,11 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Solution extracteur ADV FMI - IA Fusionnée</title>
+<title>Solution extracteur ADV FMI</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23FF7900'/%3E%3Ctext x='32' y='45' font-family='Arial' font-size='24' font-weight='900' fill='%23000' text-anchor='middle'%3EAF%3C/text%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
-<!-- Librairie Tesseract pour le moteur local -->
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <!-- Librairie PDF.js pour lire les PDF -->
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/build/pdf.min.js"></script>
 
@@ -51,7 +49,6 @@ header { position: sticky; top: 0; width: 100%; background: rgba(5, 5, 5, 0.8); 
 .logo { background: linear-gradient(135deg, var(--primary), #CD3C14); padding: 0.6rem 1.2rem; border-radius: var(--radius-sm); font-weight: 900; font-size: 1.4rem; color: #fff; cursor: pointer; transition: var(--transition); box-shadow: 0 4px 15px rgba(255, 121, 0, 0.3); }
 .logo:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 6px 20px rgba(255, 121, 0, 0.5); }
 .h-title h1 { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.5px; color: var(--text-main); }
-.h-title p { color: var(--text-muted); font-size: 0.85rem; margin-top: 0.2rem; }
 
 .app { width: 100%; max-width: 1000px; padding: 2rem 1.5rem; display: flex; flex-direction: column; gap: 1.5rem; }
 
@@ -181,7 +178,6 @@ header { position: sticky; top: 0; width: 100%; background: rgba(5, 5, 5, 0.8); 
       <div class="logo" onclick="resetApp()" title="Retour à l'accueil">ADV FMI</div>
       <div class="h-title">
         <h1>Solution extracteur</h1>
-        <p>Double IA automatique (Cloud & Local)</p>
       </div>
     </div>
     <button class="btn btn-hist" onclick="openHist()">🕒 Historique</button>
@@ -233,7 +229,7 @@ header { position: sticky; top: 0; width: 100%; background: rgba(5, 5, 5, 0.8); 
 </div>
 
 <footer class="footer">
-  <p>Propulsé par <a href="https://ocr.space" target="_blank">OCR.space</a> & <a href="https://tesseract.projectnaptha.com/" target="_blank">Tesseract.js</a> · Développé par <span class="author">Georges Eleman</span></p>
+  <p>Propulsé par <a href="https://ocr.space" target="_blank">OCR.space</a> · Développé par <span class="author">Georges Eleman</span></p>
 </footer>
 
 <script>
@@ -241,7 +237,6 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dis
 
 const K='K8129081870315288957',$=id=>document.getElementById(id),dr=$('drop'),fi=$('file'),pr=$('preview'),st=$('status'),ws=$('ws');
 let fmt=false,data={sim:[],num:[],lsi:[]},isProcessing=false;
-let tesseractWorker = null;
 
 document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{document.querySelectorAll('.tab,.panel').forEach(e=>e.classList.remove('active'));t.classList.add('active');$(t.dataset.target).classList.add('active');render();});
 ['dragover','dragleave','drop'].forEach(e=>dr.addEventListener(e,ev=>{ev.preventDefault();ev.stopPropagation();}));
@@ -268,7 +263,7 @@ async function handleFile(f){
         if(j===0) showPreview(images[j]);
         msg(`Analyse page ${j+1}/${images.length}...`,'load');
         
-        const txt = await autoOcr(images[j]);
+        const txt = await ocrSpace(images[j]);
         if(txt) { processText(txt); }
         
         if(j < images.length-1) await new Promise(r => setTimeout(r, 1000));
@@ -279,7 +274,7 @@ async function handleFile(f){
       showPreview(f); 
       msg(`Analyse de l'image...`,'load');
       
-      const txt = await autoOcr(f);
+      const txt = await ocrSpace(f);
       if(txt) { processText(txt); }
     }
 
@@ -302,42 +297,31 @@ async function handleFile(f){
   }
 }
 
-async function autoOcr(file) {
-  try {
-    const fd = new FormData();
-    fd.append('file', file);
-    fd.append('language', 'fre');
-    fd.append('OCREngine', '2');
-    fd.append('scale', 'true');
-    fd.append('isTable', 'true');
-    fd.append('detectOrientation', 'true');
-    
-    const res = await fetch('https://api.ocr.space/parse/image', {
-      method: 'POST',
-      headers: { 'apikey': K },
-      body: fd
-    });
-    
-    if (res.ok) {
-      const d = await res.json();
-      if (!d.IsErroredOnProcessing && d.ParsedResults?.[0]?.ParsedText) {
-        return d.ParsedResults[0].ParsedText;
-      }
-    }
-  } catch (e) {
-    console.warn("OCR.space a échoué ou est saturé, basculement sur Tesseract (Local)...");
+async function ocrSpace(file) {
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('language', 'fre');
+  fd.append('OCREngine', '2');
+  fd.append('scale', 'true');
+  fd.append('isTable', 'true');
+  fd.append('detectOrientation', 'true');
+  
+  const res = await fetch('https://api.ocr.space/parse/image', {
+    method: 'POST',
+    headers: { 'apikey': K },
+    body: fd
+  });
+
+  if (!res.ok) {
+    throw new Error(`Erreur serveur OCR.space (Code ${res.status}). Vérifiez votre connexion.`);
   }
 
-  try {
-    if (!tesseractWorker) {
-      msg('Chargement du moteur local de secours (patientez)...', 'load');
-      tesseractWorker = await Tesseract.createWorker('fra');
-    }
-    const { data: { text } } = await tesseractWorker.recognize(file);
-    return text;
-  } catch (e) {
-    throw new Error("Les deux moteurs OCR n'ont pas pu lire le fichier.");
+  const d = await res.json();
+  if (d.IsErroredOnProcessing) {
+    throw new Error(d.ErrorMessage?.[0] || 'Erreur de traitement OCR.space');
   }
+  
+  return d.ParsedResults?.[0]?.ParsedText || '';
 }
 
 function showPreview(fileOrBlob) {
@@ -385,7 +369,6 @@ function addUnique(arr, newItems) {
   newItems.forEach(item => { if(!arr.find(i => i.v === item.v)) arr.push(item); });
 }
 
-// 🌟 MISE À JOUR ICI : Numéros commençant ou se terminant par 27 ou 07
 function exNUM(t) {
   const r = [];
   let cleanT = t.replace(/[\r\n]+/g, ' ');
@@ -406,8 +389,7 @@ function exNUM(t) {
         for (let imsi of imsiMatches) { if (imsi.includes(digits)) { isSystemNumber = true; break; } }
       }
       if (!isSystemNumber) {
-        // Modification : accepte aussi les numéros finissant par 27
-        if (digits.startsWith('27') || digits.startsWith('07') || digits.endsWith('07') || digits.endsWith('27')) {
+        if (digits.startsWith('27') || digits.startsWith('07') || digits.endsWith('27') || digits.endsWith('07')) {
           r.push({ v: digits, c: 95 });
         }
       }
