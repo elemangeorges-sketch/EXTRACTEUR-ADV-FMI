@@ -67,6 +67,8 @@ header{display:flex;align-items:center;justify-content:space-between;padding-bot
 .c-m{background:rgba(234,179,8,.15);color:#FDE047}
 .del{background:none;border:none;color:var(--g);cursor:pointer;font-size:1.2rem;transition:var(--t);opacity:.5}
 .del:hover{color:#EF4444;opacity:1;transform:scale(1.2)}
+.btn-edit{background:none;border:none;color:var(--g);cursor:pointer;font-size:1.1rem;transition:var(--t);opacity:.5}
+.btn-edit:hover{color:var(--o);opacity:1;transform:scale(1.2)}
 .empty{text-align:center;color:var(--g);font-style:italic;padding:1.5rem;background:rgba(255,255,255,.02);border-radius:var(--rm)}
 .actions{display:flex;gap:.8rem;padding:1.5rem;flex-wrap:wrap;background:rgba(0,0,0,.2);border-top:1px solid rgba(255,255,255,.05)}
 .btn{padding:.9rem 1.2rem;border:none;border-radius:var(--rm);font-family:inherit;font-weight:700;font-size:.9rem;cursor:pointer;transition:var(--t);display:flex;align-items:center;justify-content:center;gap:.5rem}
@@ -92,7 +94,7 @@ header{display:flex;align-items:center;justify-content:space-between;padding-bot
 .hist-stats{font-size:.9rem;font-weight:600;display:flex;gap:10px}
 .hist-stats span{color:var(--o)}
 .hist-empty{color:var(--g);font-size:.9rem;font-style:italic}
-@media(max-width:768px){header{flex-direction:column;text-align:center;gap:1rem}.toolbar{flex-direction:column;align-items:stretch}.search{width:100%}.actions{flex-direction:column}.btn{width:100%}.tab{padding:1rem .5rem;font-size:.8rem}.item{flex-direction:column;align-items:flex-start;gap:.5rem;position:relative}.del{position:absolute;top:10px;right:10px}.hist-grid{grid-template-columns:1fr}}
+@media(max-width:768px){header{flex-direction:column;text-align:center;gap:1rem}.toolbar{flex-direction:column;align-items:stretch}.search{width:100%}.actions{flex-direction:column}.btn{width:100%}.tab{padding:1rem .5rem;font-size:.8rem}.item{flex-direction:column;align-items:flex-start;gap:.5rem;position:relative}.del, .btn-edit{position:absolute;top:10px;}.del{right:10px;}.btn-edit{right:40px;}.hist-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -235,7 +237,7 @@ $('logo-home').onclick=()=>{
   window.scrollTo({top:0,behavior:'smooth'});
 };
 
-// Prétraitement de l'image (Noir & Blanc) pour améliorer l'OCR
+// --- NOUVEAU : Prétraitement de l'image (Noir & Blanc) pour améliorer l'OCR ---
 async function preprocessImage(file) {
   return new Promise((resolve) => {
     const img = new Image();
@@ -248,8 +250,10 @@ async function preprocessImage(file) {
       
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const data = imageData.data;
+      // Binarisation (seuil)
       for (let i = 0; i < data.length; i += 4) {
         const avg = (data[i] + data[i + 1] + data[i + 2]) / 3;
+        // Si le pixel est plutôt sombre, on le noircit, sinon on le blanchit
         const val = avg < 130 ? 0 : 255; 
         data[i] = data[i + 1] = data[i + 2] = val;
       }
@@ -271,11 +275,12 @@ async function handle(f){
   r.onload=e=>{pr.src=e.target.result;pr.style.display='block';dr.classList.add('has-image');};
   r.readAsDataURL(f);
   
-  msg('Optimisation de l\'image...','load');
+  msg('Optimisation de l\'image en cours...','load');
   ws.style.display='none';
   $('search').value='';
   
   try {
+    // On utilise l'image optimisée
     const optimizedFile = await preprocessImage(f);
     msg('Analyse en cours...','load');
     const res = await ocr(optimizedFile);
@@ -308,19 +313,11 @@ async function ocr(f){
 function process(t){
   if(!t||!t.trim())return msg('Aucun texte détecté.','err');
 
-  // --- CORRECTION AUTOMATIQUE CIBLÉE ---
-  // Remplace l'erreur de lecture "2721736212" par le bon numéro "2721736762"
-  // On ajoute aussi une correction si l'IA lit 2721736211 ou d'autres variantes proches
-  let correctedText = t
-    .replace(/2721736212/g, '2721736762')
-    .replace(/2721736211/g, '2721736762')
-    .replace(/2721736262/g, '2721736762');
-
-  const alnumStream=correctedText.replace(/[^A-Z0-9]/gi,'').toUpperCase();
+  const alnumStream=t.replace(/[^A-Z0-9]/gi,'').toUpperCase();
   const simMatches=alnumStream.match(/89\d{17}F/g)||[];
   data.sim=dedupByVal(simMatches.map(x=>({v:x,c:100})));
 
-  let textForNums=correctedText
+  let textForNums=t
     .replace(/\b(PUK1|PIN1|IMSI)\b[\s:.-]*[\d\s.-]+/gi,' ')
     .replace(/I[M1]S[I1][\s:]*\d+/gi,' ')
     .replace(/89[\d\s.\-()]{15,35}F?/gi,' ')
@@ -335,7 +332,7 @@ function process(t){
       .map(x=>({v:x,c:95}))
   );
 
-  const lsiMatches=correctedText.match(/\b(SYTHD|BUVPN|VPNLL)\d{6}\b/gi)||[];
+  const lsiMatches=t.match(/\b(SYTHD|BUVPN|VPNLL)\d{6}\b/gi)||[];
   data.lsi=dedupByVal(lsiMatches.map(x=>({v:x,c:100})));
 
   const all=[...data.sim,...data.num,...data.lsi];
@@ -451,11 +448,12 @@ function render(){
   if(!items.length)return el.innerHTML='<div class="empty">Aucune donnée.</div>';
   items.forEach(i=>{
     const displayVal=dk==='num'?formatNum(i.v):i.v;
-    // Le bouton d'édition a été retiré ici
+    // Ajout du bouton Modifier (✏️) ici
     el.innerHTML+=`
       <div class="item">
         <span class="val">${escapeHtml(displayVal)}</span>
         <span class="conf ${i.c>=90?'c-h':'c-m'}">${i.c}%</span>
+        <button class="btn-edit" onclick="edit('${dk}','${i.v}')" title="Modifier">✏️</button>
         <button class="del" onclick="rm('${dk}','${i.v}')" title="Supprimer">✕</button>
       </div>
     `;
@@ -468,6 +466,20 @@ window.rm=(k,v)=>{
   badges();
   render();
   msg('Supprimé','ok');
+};
+
+// --- NOUVEAU : Fonction pour modifier une valeur manuellement ---
+window.edit = (k, v) => {
+  const newVal = prompt("Corriger la valeur :", v);
+  if (newVal && newVal.trim() !== "" && newVal !== v) {
+    // On supprime l'ancienne valeur
+    data[k] = data[k].filter(i => normVal(i.v) !== normVal(v));
+    // On ajoute la nouvelle avec 100% de confiance
+    data[k].push({ v: normVal(newVal), c: 100 });
+    badges();
+    render();
+    msg('Valeur corrigée !','ok');
+  }
 };
 
 $('btn-format').onclick=()=>{
