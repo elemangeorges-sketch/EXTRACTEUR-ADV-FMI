@@ -190,9 +190,9 @@ h1{font-size:1.35rem;font-weight:600;letter-spacing:-.01em;line-height:1.2}
     <label class="ocr-mode">
       <span>Moteur OCR :</span>
       <select id="ocr-engine" aria-label="Choix du moteur OCR gratuit">
-        <option value="auto" selected>Auto (OCR.space + Tesseract)</option>
-        <option value="space">OCR.space uniquement</option>
-        <option value="tesseract">Tesseract.js local (gratuit)</option>
+        <option value="auto" selected>Auto (OCR.space + IA Locale)</option>
+        <option value="ai-local">IA OCR Locale (Tesseract + Nettoyage)</option>
+        <option value="space">OCR.space (Gratuit)</option>
       </select>
     </label>
   </header>
@@ -396,7 +396,7 @@ $('btn-run-crop').onclick=async()=>{
   try{
     const croppedCanvas=getCroppedCanvas(sourceCanvas,cropNorm);
     const small=await canvasToJpegFile(croppedCanvas,MAXKB,'crop.jpg');
-    const txt=await runOcrWithFallback(small);
+    const txt=await runOcrEngine(small);
     if(!txt||!txt.trim())throw new Error('Aucun texte détecté dans la zone.');
     process(txt);
   }catch(e){msg(e.message,'err');}
@@ -416,7 +416,7 @@ function getCroppedCanvas(src,norm){
 function enhanceCanvasContrast(ctx,w,h){
   const imgData=ctx.getImageData(0,0,w,h);
   const d=imgData.data;
-  const factor=1.2;
+  const factor=1.25;
   for(let i=0;i<d.length;i+=4){
     const gray=.299*d[i]+.587*d[i+1]+.114*d[i+2];
     const adj=Math.min(255,Math.max(0,(gray-128)*factor+128));
@@ -486,7 +486,7 @@ async function readPdf(f){
       if(blob.size<=MAXKB*1024)break;
       sc*=.75;
     }
-    txt+=(await runOcrWithFallback(new File([blob],`p${i}.jpg`,{type:'image/jpeg'})))+'\n';
+    txt+=(await runOcrEngine(new File([blob],`p${i}.jpg`,{type:'image/jpeg'})))+'\n';
   }
   return {text:txt,pdf,n};
 }
@@ -523,7 +523,7 @@ async function handle(f){
       cropBar.classList.add('active');
       dr.classList.add('has-image');
       const small=await canvasToJpegFile(sourceCanvas,MAXKB,'scan.jpg');
-      res=await runOcrWithFallback(small);
+      res=await runOcrEngine(small);
     }
     if(!res||!res.trim())throw new Error('Aucun texte détecté dans le document.');
     process(res);
@@ -541,12 +541,12 @@ async function ocrSpace(f){
   return d.ParsedResults?.[0]?.ParsedText||'';
 }
 
-async function ocrTesseract(f){
-  if(!window.Tesseract)throw new Error('Tesseract.js non chargé.');
+async function ocrAiLocal(f){
+  if(!window.Tesseract)throw new Error('IA OCR locale non chargée.');
   const {data:td}=await Tesseract.recognize(f,'fra',{
     logger:m=>{
       if(m.status==='recognizing text'&&typeof m.progress==='number'){
-        msg(`OCR local (Tesseract) : ${Math.round(m.progress*100)}%…`,'load');
+        msg(`IA OCR locale : ${Math.round(m.progress*100)}%…`,'load');
       }
     }
   });
@@ -556,18 +556,18 @@ async function ocrTesseract(f){
   return td.text||'';
 }
 
-async function runOcrWithFallback(f){
+async function runOcrEngine(f){
   const mode=$('ocr-engine').value;
-  if(mode==='tesseract')return await ocrTesseract(f);
+  if(mode==='ai-local')return await ocrAiLocal(f);
   if(mode==='space')return await ocrSpace(f);
   try{
     const t=await ocrSpace(f);
     if(t&&t.trim())return t;
-    msg('Bascule sur Tesseract.js local…','load');
-    return await ocrTesseract(f);
+    msg('Bascule sur IA OCR locale…','load');
+    return await ocrAiLocal(f);
   }catch(_){
-    msg('OCR.space indisponible · Repli sur Tesseract.js local…','load');
-    return await ocrTesseract(f);
+    msg('Repli sur IA OCR locale…','load');
+    return await ocrAiLocal(f);
   }
 }
 
