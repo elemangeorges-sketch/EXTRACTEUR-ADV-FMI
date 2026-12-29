@@ -54,9 +54,22 @@ h1{font-size:1.35rem;font-weight:600;letter-spacing:-.01em;line-height:1.2}
 }
 .drop-title{font-weight:600;font-size:1rem}
 .drop-sub{color:var(--muted);font-size:.85rem;margin-top:.3rem}
-.drop.has-image{padding:.75rem;border-style:solid;border-color:var(--line)}
+.drop.has-image{padding:.75rem;border-style:solid;border-color:var(--line);cursor:default}
 .drop.has-image .drop-icon,.drop.has-image .drop-title,.drop.has-image .drop-sub{display:none}
-#preview{display:none;max-width:100%;max-height:240px;object-fit:contain;border-radius:var(--radius-sm);margin:0 auto}
+.preview-stage{display:none;position:relative;width:fit-content;max-width:100%;margin:0 auto;user-select:none;touch-action:none}
+.preview-stage.active{display:block}
+#preview{display:block;max-width:100%;max-height:320px;object-fit:contain;border-radius:var(--radius-sm)}
+#crop-box{
+  display:none;position:absolute;border:2px solid var(--accent);background:rgba(255,121,0,.18);
+  box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none;border-radius:2px;
+}
+.crop-bar{
+  display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;
+  margin-top:.75rem;padding:.6rem .8rem;background:var(--surface-2);border:1px solid var(--line);
+  border-radius:var(--radius-sm);font-size:.82rem;color:var(--muted);
+}
+.crop-bar.active{display:flex}
+.crop-actions{display:flex;flex-wrap:wrap;gap:.45rem}
 .status{
   display:none;align-items:center;gap:.7rem;padding:.8rem 1rem;border-radius:var(--radius);
   background:var(--surface);border:1px solid var(--line);color:var(--muted);font-size:.9rem;
@@ -127,7 +140,7 @@ h1{font-size:1.35rem;font-weight:600;letter-spacing:-.01em;line-height:1.2}
 .btn-ghost:hover{color:var(--text)}
 .btn[aria-pressed="true"]{color:var(--accent);border-color:rgba(255,121,0,.45)}
 .btn-icon{width:40px;padding:0}
-.btn-sm{min-height:34px;font-size:.8rem;padding:0 .8rem}
+.btn-sm{min-height:32px;font-size:.8rem;padding:0 .75rem}
 .history{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-lg);padding:1.25rem}
 .history-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-bottom:1rem}
 .history h2{font-size:1rem;font-weight:600}
@@ -191,7 +204,19 @@ h1{font-size:1.35rem;font-weight:600;letter-spacing:-.01em;line-height:1.2}
     <p class="drop-title">Glissez une image ou un PDF ici</p>
     <p class="drop-sub">ou cliquez pour parcourir · JPG, PNG, PDF · 25 Mo maximum</p>
     <input type="file" id="file" accept="image/*,application/pdf,.pdf" hidden>
-    <img id="preview" alt="Aperçu du document importé">
+    <div class="preview-stage" id="stage">
+      <img id="preview" alt="Aperçu du document importé">
+      <div id="crop-box" aria-hidden="true"></div>
+    </div>
+  </div>
+
+  <div class="crop-bar" id="crop-bar">
+    <span id="crop-info">Glissez sur l'aperçu pour définir une zone (optionnel)</span>
+    <div class="crop-actions">
+      <button class="btn btn-primary btn-sm" id="btn-run-crop" type="button" disabled>Analyser la zone</button>
+      <button class="btn btn-ghost btn-sm" id="btn-reset-crop" type="button">Effacer la zone</button>
+      <button class="btn btn-sm" id="btn-change-file" type="button">Changer de fichier</button>
+    </div>
   </div>
 
   <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -260,12 +285,14 @@ h1{font-size:1.35rem;font-weight:600;letter-spacing:-.01em;line-height:1.2}
 <script>
 const K='K8129081870315288957',$=id=>document.getElementById(id);
 const dr=$('drop'),fi=$('file'),pr=$('preview'),st=$('status'),ws=$('ws');
+const stage=$('stage'),cropBox=$('crop-box'),cropBar=$('crop-bar'),cropInfo=$('crop-info');
 const HKEY='adv_fmi_hist',MAXKB=900,MAXPAGES=10;
 const ICON_X='<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
 let fmt=false,data={sim:[],num:[],lsi:[]},lastOcrConf=null;
 let hist=JSON.parse(localStorage.getItem(HKEY))||[];
 let toastTimer,confirmClearHist=false;
+let sourceCanvas=null,cropNorm=null,dragging=false,startPt=null;
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -281,17 +308,110 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
 dr.addEventListener('dragover',()=>dr.classList.add('drag'));
 dr.addEventListener('dragleave',()=>dr.classList.remove('drag'));
 dr.addEventListener('drop',e=>{dr.classList.remove('drag');if(e.dataTransfer.files.length)handle(e.dataTransfer.files[0]);});
-dr.onclick=()=>fi.click();
-dr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fi.click();}};
+dr.onclick=ev=>{if(!dr.classList.contains('has-image')&&!ev.target.closest('.crop-bar'))fi.click();};
+dr.onkeydown=e=>{if(!dr.classList.contains('has-image')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();fi.click();}};
 fi.onchange=()=>{if(fi.files.length)handle(fi.files[0]);fi.value='';};
+$('btn-change-file').onclick=()=>fi.click();
 $('search').addEventListener('input',()=>render());
 
+function resetPreviewAndCrop(){
+  sourceCanvas=null;cropNorm=null;dragging=false;startPt=null;
+  cropBox.style.display='none';
+  $('btn-run-crop').disabled=true;
+  cropInfo.textContent="Glissez sur l'aperçu pour définir une zone (optionnel)";
+  stage.classList.remove('active');
+  cropBar.classList.remove('active');
+  pr.src='';
+  dr.classList.remove('has-image');
+}
+
 $('logo-home').onclick=()=>{
-  pr.style.display='none';pr.src='';fi.value='';ws.style.display='none';st.style.display='none';$('search').value='';
-  dr.classList.remove('has-image');data={sim:[],num:[],lsi:[]};lastOcrConf=null;badges();
+  resetPreviewAndCrop();fi.value='';ws.style.display='none';st.style.display='none';$('search').value='';
+  data={sim:[],num:[],lsi:[]};lastOcrConf=null;badges();
   ['l-sim','l-num','l-lsi'].forEach(id=>$(id).innerHTML='');
   window.scrollTo({top:0,behavior:'smooth'});
 };
+
+function relPos(ev){
+  const rect=pr.getBoundingClientRect();
+  const x=Math.max(0,Math.min(rect.width,ev.clientX-rect.left));
+  const y=Math.max(0,Math.min(rect.height,ev.clientY-rect.top));
+  return {x,y,w:rect.width,h:rect.height};
+}
+
+stage.addEventListener('pointerdown',ev=>{
+  if(!sourceCanvas)return;
+  ev.preventDefault();
+  stage.setPointerCapture(ev.pointerId);
+  dragging=true;
+  startPt=relPos(ev);
+  cropBox.style.display='block';
+  cropBox.style.left=startPt.x+'px';
+  cropBox.style.top=startPt.y+'px';
+  cropBox.style.width='0px';
+  cropBox.style.height='0px';
+});
+
+stage.addEventListener('pointermove',ev=>{
+  if(!dragging||!startPt)return;
+  const cur=relPos(ev);
+  const x=Math.min(startPt.x,cur.x);
+  const y=Math.min(startPt.y,cur.y);
+  const w=Math.abs(cur.x-startPt.x);
+  const h=Math.abs(cur.y-startPt.y);
+  cropBox.style.left=x+'px';
+  cropBox.style.top=y+'px';
+  cropBox.style.width=w+'px';
+  cropBox.style.height=h+'px';
+});
+
+stage.addEventListener('pointerup',ev=>{
+  if(!dragging||!startPt)return;
+  dragging=false;
+  const cur=relPos(ev);
+  const x=Math.min(startPt.x,cur.x);
+  const y=Math.min(startPt.y,cur.y);
+  const w=Math.abs(cur.x-startPt.x);
+  const h=Math.abs(cur.y-startPt.y);
+  startPt=null;
+  if(w<12||h<12){
+    cropNorm=null;cropBox.style.display='none';$('btn-run-crop').disabled=true;
+    cropInfo.textContent="Zone trop petite · Glissez sur l'aperçu pour sélectionner";
+    return;
+  }
+  cropNorm={x:x/cur.w,y:y/cur.h,w:w/cur.w,h:h/cur.h};
+  $('btn-run-crop').disabled=false;
+  cropInfo.textContent=`Zone sélectionnée (${Math.round(cropNorm.w*100)}% × ${Math.round(cropNorm.h*100)}%)`;
+});
+
+$('btn-reset-crop').onclick=()=>{
+  cropNorm=null;cropBox.style.display='none';$('btn-run-crop').disabled=true;
+  cropInfo.textContent="Zone effacée · Analyse complète si aucune zone n'est définie";
+};
+
+$('btn-run-crop').onclick=async()=>{
+  if(!sourceCanvas||!cropNorm)return;
+  lastOcrConf=null;
+  msg('Analyse de la zone sélectionnée…','load');ws.style.display='none';$('search').value='';
+  try{
+    const croppedCanvas=getCroppedCanvas(sourceCanvas,cropNorm);
+    const small=await canvasToJpegFile(croppedCanvas,MAXKB,'crop.jpg');
+    const txt=await runOcrWithFallback(small);
+    if(!txt||!txt.trim())throw new Error('Aucun texte détecté dans la zone.');
+    process(txt);
+  }catch(e){msg(e.message,'err');}
+};
+
+function getCroppedCanvas(src,norm){
+  const sx=Math.max(0,Math.floor(norm.x*src.width));
+  const sy=Math.max(0,Math.floor(norm.y*src.height));
+  const sw=Math.max(1,Math.min(src.width-sx,Math.round(norm.w*src.width)));
+  const sh=Math.max(1,Math.min(src.height-sy,Math.round(norm.h*src.height)));
+  const c=document.createElement('canvas');
+  c.width=sw;c.height=sh;
+  c.getContext('2d').drawImage(src,sx,sy,sw,sh,0,0,sw,sh);
+  return c;
+}
 
 function enhanceCanvasContrast(ctx,w,h){
   const imgData=ctx.getImageData(0,0,w,h);
@@ -305,25 +425,34 @@ function enhanceCanvasContrast(ctx,w,h){
   ctx.putImageData(imgData,0,0);
 }
 
-function compress(f,maxKB){
+async function canvasToJpegFile(srcCanvas,maxKB,filename){
+  let sc=Math.min(1,2000/Math.max(srcCanvas.width,srcCanvas.height)),q=.85,blob;
+  for(let i=0;i<8;i++){
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(srcCanvas.width*sc));c.height=Math.max(1,Math.round(srcCanvas.height*sc));
+    const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+    x.drawImage(srcCanvas,0,0,c.width,c.height);
+    enhanceCanvasContrast(x,c.width,c.height);
+    blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));
+    if(blob&&blob.size<=maxKB*1024)break;
+    q=Math.max(.5,q-.1);sc*=.85;
+  }
+  if(!blob||blob.size>maxKB*1024)throw new Error('Image trop lourde même après compression.');
+  return new File([blob],filename,{type:'image/jpeg'});
+}
+
+function loadImageToCanvas(f){
   return new Promise((ok,ko)=>{
     const img=new Image(),u=URL.createObjectURL(f);
-    img.onload=async()=>{
+    img.onload=()=>{
       URL.revokeObjectURL(u);
-      let sc=Math.min(1,2000/Math.max(img.width,img.height)),q=.85,blob;
-      for(let i=0;i<8;i++){
-        const c=document.createElement('canvas');
-        c.width=Math.max(1,Math.round(img.width*sc));c.height=Math.max(1,Math.round(img.height*sc));
-        const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-        x.drawImage(img,0,0,c.width,c.height);
-        enhanceCanvasContrast(x,c.width,c.height);
-        blob=await new Promise(r=>c.toBlob(r,'image/jpeg',q));
-        if(blob&&blob.size<=maxKB*1024)break;
-        q=Math.max(.5,q-.1);sc*=.85;
-      }
-      blob&&blob.size<=maxKB*1024?ok(new File([blob],'scan.jpg',{type:'image/jpeg'})):ko(new Error('Image trop lourde même après compression.'));
+      const c=document.createElement('canvas');
+      c.width=img.naturalWidth||img.width;
+      c.height=img.naturalHeight||img.height;
+      c.getContext('2d').drawImage(img,0,0);
+      ok(c);
     };
-    img.onerror=()=>ko(new Error('Image illisible.'));
+    img.onerror=()=>{URL.revokeObjectURL(u);ko(new Error('Image illisible.'));};
     img.src=u;
   });
 }
@@ -363,21 +492,22 @@ async function readPdf(f){
 }
 
 async function pdfPreview(pdf){
-  const pg=await pdf.getPage(1),vp=pg.getViewport({scale:.6}),c=document.createElement('canvas');
+  const pg=await pdf.getPage(1),vp=pg.getViewport({scale:1.2}),c=document.createElement('canvas');
   c.width=vp.width;c.height=vp.height;
-  await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
-  pr.src=c.toDataURL('image/jpeg',.7);pr.style.display='block';dr.classList.add('has-image');
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+  await pg.render({canvasContext:x,viewport:vp}).promise;
+  sourceCanvas=c;
+  pr.src=c.toDataURL('image/jpeg',.85);
+  stage.classList.add('active');
+  cropBar.classList.add('active');
+  dr.classList.add('has-image');
 }
 
 async function handle(f){
   const pdfMode=isPdf(f);
   if(!pdfMode&&!f.type.startsWith('image/'))return msg('Fichier invalide (image ou PDF).','err');
   if(f.size>25*1024*1024)return msg('Fichier trop lourd (25 Mo maximum).','err');
-  if(!pdfMode){
-    const r=new FileReader();
-    r.onload=e=>{pr.src=e.target.result;pr.style.display='block';dr.classList.add('has-image');};
-    r.readAsDataURL(f);
-  }
+  resetPreviewAndCrop();
   lastOcrConf=null;
   msg('Analyse en cours…','load');ws.style.display='none';$('search').value='';
   try{
@@ -387,7 +517,12 @@ async function handle(f){
       pdfPreview(o.pdf).catch(()=>{});
       if(o.pdf.numPages>MAXPAGES)setTimeout(()=>msg(`Seules les ${MAXPAGES} premières pages ont été lues.`,'err'),3200);
     }else{
-      const small=f.size>MAXKB*1024?await compress(f,MAXKB):f;
+      sourceCanvas=await loadImageToCanvas(f);
+      pr.src=sourceCanvas.toDataURL('image/jpeg',.85);
+      stage.classList.add('active');
+      cropBar.classList.add('active');
+      dr.classList.add('has-image');
+      const small=await canvasToJpegFile(sourceCanvas,MAXKB,'scan.jpg');
       res=await runOcrWithFallback(small);
     }
     if(!res||!res.trim())throw new Error('Aucun texte détecté dans le document.');
@@ -450,10 +585,9 @@ function process(t){
 
   data.num=[];
   const numStr=textForNums.replace(/[^\d]/g,'');
-  const numMatches=numStr.match(/(07|27)\d{8}/g)||[];
-  const blacklist=['2745464010','2745403216','2745401046'];
+  const numMatches=numStr.match(/(?:07|27)\d{8}|\d{8}(?:07|27)/g)||[];
   const numConf=Math.max(60,baseConf-3);
-  numMatches.forEach(x=>{if(!blacklist.includes(x)&&!x.includes('274540'))data.num.push({v:x,c:numConf});});
+  numMatches.forEach(x=>data.num.push({v:x,c:numConf}));
 
   data.lsi=[];
   (t.match(/\b(SYTHD|BUVPN|VPNLL)\d{6}\b/gi)||[]).forEach(x=>data.lsi.push({v:x.toUpperCase(),c:baseConf}));
@@ -513,7 +647,7 @@ function renderHist(){
 window.loadHist=idx=>{
   if(!hist[idx])return;
   data=JSON.parse(JSON.stringify(hist[idx].data));
-  pr.style.display='none';pr.src='';dr.classList.remove('has-image');
+  resetPreviewAndCrop();
   $('search').value='';updateReliability();badges();ws.style.display='block';
   if(data.num.length)document.querySelector('[data-target="t-num"]').click();
   else if(data.lsi.length)document.querySelector('[data-target="t-lsi"]').click();
@@ -628,8 +762,8 @@ $('btn-csv').onclick=()=>{
 };
 
 $('btn-clr').onclick=()=>{
-  pr.style.display='none';pr.src='';fi.value='';ws.style.display='none';st.style.display='none';
-  $('search').value='';dr.classList.remove('has-image');
+  resetPreviewAndCrop();fi.value='';ws.style.display='none';st.style.display='none';
+  $('search').value='';
   data={sim:[],num:[],lsi:[]};lastOcrConf=null;badges();
   ['l-sim','l-num','l-lsi'].forEach(id=>$(id).innerHTML='');
 };
